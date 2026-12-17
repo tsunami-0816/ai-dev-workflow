@@ -10,6 +10,9 @@ wf — 从 0 到 1 项目自动工作流命令行工具
   wf prompt <步骤号>                                          打印指定步骤的提示词模板（如 wf prompt 6 / wf prompt 8.5 / wf prompt 0.1）
   wf step <步骤号>                                            单步卡：本步 SOP 原文 + 提示词路径 + 必交产物（只读本步）
   wf doctor                                                  一键体检：steps/queue/sop视图三检 + git 工作区 + 失败日志审计
+  wf retro [--write]                                         自迭代复盘：失败日志根因 + 未结 backlog → 改进提案
+  wf iterate start --reason ... --evidence ... / finish --summary ... / abort   自动迭代闭环（全绿自动提交+记日志，不绿自动回滚）
+  wf history [-n 10]                                         查看 WORKFLOW_自动迭代日志.md 最近 N 条
   wf advance <项目名> <阶段描述>                              更新看板「当前阶段」
   wf queue [--sync | --check [--allow-missing]]               队列事实列：从看板+门禁推导 / 回写 / 校验
   wf log <项目名> --step N --category ... --desc ...         记录失败日志
@@ -24,6 +27,7 @@ wf — 从 0 到 1 项目自动工作流命令行工具
 
 import argparse
 import datetime
+import json
 import re
 import shutil
 import subprocess
@@ -940,9 +944,10 @@ def cmd_advance(args):
     print(f"✅ 看板已更新：当前阶段 = {args.stage}")
 
 
-def cmd_doctor(_args):
+def cmd_doctor(args):
     """一键体检：三检一致 + git 工作区干净 + 失败日志审计。全绿退出 0，否则 1。"""
     root = find_root()
+    allow_dirty = bool(getattr(args, "allow_dirty", False))
     rows = []
 
     def run(label, cmd):
@@ -975,8 +980,11 @@ def cmd_doctor(_args):
     except Exception as e:  # git 不可用时只告警
         rows.append(("git 工作区", True, f"跳过（git 不可用：{e}）"))
     else:
-        rows.append(("git 工作区", not dirty,
-                     "干净" if not dirty else f"{len(dirty)} 项未提交/未跟踪（{dirty[0][:60]}）"))
+        if allow_dirty:
+            rows.append(("git 工作区", True, "进行中自动迭代（允许未提交改动）"))
+        else:
+            rows.append(("git 工作区", not dirty,
+                         "干净" if not dirty else f"{len(dirty)} 项未提交/未跟踪（{dirty[0][:60]}）"))
 
     # 失败日志审计（信息项，不参与红绿）
     logs = sorted((root / "projects").glob("*/_失败日志.md"))
@@ -1005,6 +1013,247 @@ def cmd_doctor(_args):
         print(f"🔴 体检发现 {reds} 项异常")
         sys.exit(1)
     print("🟢 体检全绿")
+
+
+ITER_LOG = "WORKFLOW_自动迭代日志.md"
+
+
+def _iter_state_path(root: Path) -> Path:
+    return root / ".git" / "workflow_iter_state.json"
+
+
+def _git(root: Path, *args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+def _untracked(root: Path) -> set:
+    p = _git(root, "ls-files", "--others", "--exclude-standard")
+    return {l.strip() for l in (p.stdout or "").splitlines() if l.strip()}
+
+
+def _check_green(root: Path, allow_dirty: bool = False):
+    """wf doctor（+ pytest）全绿？返回 (ok, 说明)。"""
+    cli_path = str(root / "workflow_cli" / "cli.py")
+    dcmd = [sys.executable, cli_path, "doctor"] + (["--allow-dirty"] if allow_dirty else [])
+    d = subprocess.run(dcmd, cwd=str(root), capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if d.returncode != 0:
+        tail = ((d.stdout or "") + (d.stderr or "")).strip().splitlines()
+        return False, "wf doctor 未通过：" + (tail[-1] if tail else "")
+    t = subprocess.run([sys.executable, "-m", "pytest", "scripts/tests", "-q"], cwd=str(root),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if t.returncode != 0:
+        tail = ((t.stdout or "") + (t.stderr or "")).strip().splitlines()
+        return False, "pytest 未通过：" + (tail[-1] if tail else "")
+    lines = [l for l in (t.stdout or "").splitlines() if l.strip()]
+    return True, lines[-1] if lines else "pytest 通过"
+
+
+def _append_iter_log(root: Path, row: str):
+    p = root / ITER_LOG
+    if not p.exists():
+        p.write_text(
+            "# WORKFLOW 自动迭代日志\n\n"
+            "> 每次自动迭代（`wf iterate start → finish/abort`）自动追加一行，只追加不改旧行。\n"
+            "> 人类可读口径：改了什么 / 为什么（证据）/ 涉及文件 / 校验结果 / commit / 回滚命令。\n"
+            "> 查记录：`wf history` 或直接看本文件；单条详情看对应 git commit（`git show <commit>`）。\n\n"
+            "| # | 时间 | 改了什么 | 为什么（证据） | 涉及文件 | 校验 | commit | 回滚命令 |\n"
+            "|---|---|---|---|---|---|---|---|\n",
+            encoding="utf-8",
+        )
+    txt = p.read_text(encoding="utf-8")
+    if not txt.endswith("\n"):
+        txt += "\n"
+    p.write_text(txt + row + "\n", encoding="utf-8")
+
+
+def _rollback(root: Path, base: str, base_untracked: list) -> list:
+    """回滚到 base：丢弃已跟踪改动 + 删除迭代期间新建的未跟踪文件。返回删掉的文件。"""
+    _git(root, "reset", "--hard", base)
+    removed = []
+    for f in sorted(_untracked(root) - set(base_untracked)):
+        p = root / f
+        try:
+            if p.is_file() or p.is_symlink():
+                p.unlink()
+                removed.append(f)
+        except OSError:
+            pass
+    return removed
+
+
+def cmd_retro(args):
+    """自迭代复盘：汇总失败日志根因 + 未结 backlog + 规则体检台账 → 改进提案（--write 落盘）。"""
+    root = find_root()
+    now = datetime.datetime.now()
+    logs = sorted((root / "projects").glob("*/_失败日志.md"))
+    total, recent, causes, steps = 0, 0, {}, {}
+    for p in logs:
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = re.match(r"^\|\s*(\d{4}-\d{2}-\d{2})", line)
+            if not m:
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            total += 1
+            if len(cells) > 7:
+                c = cells[7] or "其他"
+                causes[c] = causes.get(c, 0) + 1
+            if len(cells) > 1:
+                s = cells[1] or "?"
+                steps[s] = steps.get(s, 0) + 1
+            try:
+                if (now - datetime.datetime.strptime(m.group(1), "%Y-%m-%d")).days <= 30:
+                    recent += 1
+            except ValueError:
+                pass
+    back = root / "WORKFLOW_改进建议.md"
+    open_ids = []
+    if back.exists():
+        open_ids = re.findall(r"^\|\s*\*{0,2}(\d+)\*{0,2}\s*\|", back.read_text(encoding="utf-8"), re.M)
+    ledger_line = ""
+    lp = root / "WORKFLOW_规则体检台账.md"
+    if lp.exists():
+        nz = [l.strip() for l in lp.read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()]
+        ledger_line = nz[-1][:160] if nz else ""
+    top_c = sorted(causes.items(), key=lambda kv: -kv[1])
+    top_s = sorted(steps.items(), key=lambda kv: -kv[1])
+    hint = {
+        "逻辑错误": "给高频步骤补机器闸门/回归用例（step_gate_check / p0_cases）",
+        "环境/配置": "补 env_preflight 预检项（依赖/端口/编码/行尾）",
+        "沉默的缺失": "补产物存在性 + keywords/forbid 门禁",
+        "上下文遗忘": "把易忘约束写进本步提示词开头或 steps.yaml 强制字段",
+        "跨文件不一致": "补契约/映射表双向校验",
+        "安全问题": "补 security_scan_secrets / 依赖 CVE 扫描",
+        "幻觉依赖/版本": "补 dependency_checker 门禁",
+        "需求理解偏差": "补输入卡 sources 绑定 + 基线指标对照",
+    }
+    out = [f"# WORKFLOW 自迭代复盘（wf retro）", "", f"生成时间：{now:%Y-%m-%d %H:%M}", "",
+           f"## 1. 失败日志证据（{len(logs)} 份 / {total} 条，近 30 天 {recent} 条）", ""]
+    if top_c:
+        out.append("根因 Top：" + "、".join(f"{k}×{v}" for k, v in top_c[:5]))
+        out.append("")
+        out.append("步骤 Top：" + "、".join(f"{k}×{v}" for k, v in top_s[:5]))
+    else:
+        out.append("（无失败日志记录）")
+    out += ["", "## 2. 自动生成的改进提案（按根因 Top 排序）", ""]
+    n = 0
+    for k, v in top_c[:3]:
+        n += 1
+        out.append(f"{n}. 【{k}×{v}】{hint.get(k, '复盘该根因，补对应门禁或提示词')}")
+    out += ["", f"## 3. 未结 backlog（{len(open_ids)} 条）：" + ("、".join("#" + i for i in open_ids) if open_ids else "无"),
+            "", f"## 4. 规则体检台账最近一条", "", ledger_line or "（空）", "",
+            "## 5. 落地方式", "",
+            "- `wf iterate start --reason \"...\" --evidence \"...\"` → 改文件 → `wf iterate finish --summary \"...\"`",
+            "- finish 自动跑 `wf doctor` + `pytest`：全绿自动 commit（`auto-iter:` 前缀）并写入 `WORKFLOW_自动迭代日志.md`；不绿自动回滚并记日志。",
+            "- 查记录：`wf history`"]
+    text = "\n".join(out)
+    print(text)
+    if getattr(args, "write", False):
+        d = root / "docs" / "自动迭代"
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / f"retro_{now:%Y%m%d_%H%M}.md"
+        f.write_text(text + "\n", encoding="utf-8")
+        print(f"\n📝 已落盘：{f.relative_to(root)}")
+
+
+def cmd_iterate(args):
+    """自动迭代闭环：start（基线须全绿）→ 改文件 → finish（全绿自动提交+记日志；不绿自动回滚）/ abort。"""
+    root = find_root()
+    st_path = _iter_state_path(root)
+    action = args.action
+    cli_path = str(root / "workflow_cli" / "cli.py")
+    if action == "start":
+        if st_path.exists():
+            print("❌ 已有未收尾的自动迭代，先 `wf iterate finish --summary ...` 或 `wf iterate abort`")
+            sys.exit(1)
+        ok, msg = _check_green(root)
+        if not ok:
+            print("❌ 基线不绿，拒绝开始自动迭代：" + msg)
+            sys.exit(1)
+        base = _git(root, "rev-parse", "HEAD").stdout.strip()
+        state = {
+            "id": datetime.datetime.now().strftime("IT-%Y%m%d-%H%M%S"),
+            "started": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "base": base,
+            "untracked": sorted(_untracked(root)),
+            "reason": args.reason,
+            "evidence": args.evidence or "",
+            "rule": args.rule or "",
+        }
+        st_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"🟢 自动迭代已开始 {state['id']}（基线 {base[:7]}，doctor+pytest 全绿）")
+        print("   现在去改文件；改完运行：wf iterate finish --summary \"改了什么\"")
+        print("   放弃改动用：wf iterate abort")
+        return
+    if not st_path.exists():
+        print("❌ 没有进行中的自动迭代（先 `wf iterate start --reason ...`）")
+        sys.exit(1)
+    state = json.loads(st_path.read_text(encoding="utf-8"))
+    it_id, base = state["id"], state["base"]
+    why = f"{state['reason']}（证据：{state['evidence'] or '—'}{'；规则 ' + state['rule'] if state.get('rule') else ''}）"
+    now_s = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if action == "abort":
+        removed = _rollback(root, base, state.get("untracked") or [])
+        row = f"| {it_id} | {now_s} | （手动中止） | {why} | 删除 {len(removed)} 个新建文件 | 🟡 已回滚 | — | 回到 `{base[:7]}` |"
+        _append_iter_log(root, row)
+        _git(root, "add", ITER_LOG)
+        _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}（手动中止）")
+        st_path.unlink()
+        print(f"🟡 自动迭代 {it_id} 已中止并回滚到 {base[:7]}（已记日志）")
+        return
+    # finish
+    summary = args.summary.strip()
+    ok, msg = _check_green(root, allow_dirty=True)
+    if not ok:
+        removed = _rollback(root, base, state.get("untracked") or [])
+        row = f"| {it_id} | {now_s} | {summary}（未通过，自动回滚） | {why} | 删除 {len(removed)} 个新建文件 | 🔴 {msg} | — | 已自动回滚到 `{base[:7]}` |"
+        _append_iter_log(root, row)
+        _git(root, "add", ITER_LOG)
+        _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}（校验失败自动回滚）")
+        st_path.unlink()
+        print(f"🔴 自动迭代 {it_id} 校验未通过，已自动回滚到 {base[:7]}：{msg}")
+        sys.exit(1)
+    # collect changed files (ignore nested project repos)
+    changed = []
+    for l in (_git(root, "status", "--porcelain").stdout or "").splitlines():
+        if not l.strip():
+            continue
+        rel = l[3:].strip().strip('"')
+        parts = rel.replace("\\", "/").split("/")
+        if len(parts) >= 2 and parts[0] == "projects" and (root / "projects" / parts[1] / ".git").exists():
+            continue
+        changed.append(rel)
+    if not changed:
+        st_path.unlink()
+        print("⚠️ 没有任何文件改动，不提交（迭代结束）")
+        return
+    _git(root, "add", "-A")
+    c = _git(root, "commit", "-m", f"auto-iter: {summary}")
+    if c.returncode != 0:
+        print("❌ git commit 失败：" + ((c.stderr or c.stdout or "").strip().splitlines() or [""])[-1])
+        sys.exit(1)
+    h = _git(root, "rev-parse", "--short", "HEAD").stdout.strip()
+    files_s = ", ".join(f"`{x}`" for x in changed[:6]) + (f" 等 {len(changed)} 个" if len(changed) > 6 else "")
+    row = f"| {it_id} | {now_s} | {summary} | {why} | {files_s} | 🟢 {msg} | `{h}` | `git revert {h}` |"
+    _append_iter_log(root, row)
+    _git(root, "add", ITER_LOG)
+    _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}")
+    st_path.unlink()
+    print(f"🟢 自动迭代 {it_id} 已落地：{h}（已写入 {ITER_LOG}；回滚：git revert {h}）")
+
+
+def cmd_history(args):
+    root = find_root()
+    p = root / ITER_LOG
+    if not p.exists():
+        print("（暂无自动迭代记录）")
+        return
+    lines = p.read_text(encoding="utf-8").splitlines()
+    rows = [l for l in lines if l.startswith("| ") and not l.startswith("| # |") and not l.startswith("|---")]
+    print(f"自动迭代记录（共 {len(rows)} 条，显示最近 {min(args.n, len(rows))} 条）：")
+    for l in rows[-args.n:]:
+        print(l)
 
 
 def cmd_log(args):
@@ -1094,7 +1343,29 @@ def main():
     p.set_defaults(fn=cmd_steps)
 
     p = sub.add_parser("doctor", help="一键体检：steps/queue/sop视图三检 + git 工作区 + 失败日志审计")
+    p.add_argument("--allow-dirty", action="store_true", help="自动迭代进行中：跳过 git 工作区干净检查")
     p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("retro", help="自迭代复盘：失败日志根因 + 未结 backlog → 改进提案")
+    p.add_argument("--write", action="store_true", help="落盘到 docs/自动迭代/retro_YYYYMMDD_HHMM.md")
+    p.set_defaults(fn=cmd_retro)
+
+    p = sub.add_parser("iterate", help="自动迭代：start → 改文件 → finish（全绿自动提交+记日志；不绿回滚）/ abort")
+    it_sub = p.add_subparsers(dest="action", required=True)
+    itp = it_sub.add_parser("start", help="开始一次自动迭代（要求基线全绿）")
+    itp.add_argument("--reason", required=True, help="为什么要改")
+    itp.add_argument("--evidence", default="", help="证据（失败日志/backlog 编号/体检数据）")
+    itp.add_argument("--rule", default="", help="涉及规则 id（如 R12）")
+    itp.set_defaults(fn=cmd_iterate)
+    itf = it_sub.add_parser("finish", help="结束：doctor+pytest 全绿则自动提交并写日志；不绿自动回滚")
+    itf.add_argument("--summary", required=True, help="改了什么（一句话）")
+    itf.set_defaults(fn=cmd_iterate)
+    ita = it_sub.add_parser("abort", help="放弃并回滚到迭代前")
+    ita.set_defaults(fn=cmd_iterate)
+
+    p = sub.add_parser("history", help="查看自动迭代日志（最近 N 条）")
+    p.add_argument("-n", type=int, default=10)
+    p.set_defaults(fn=cmd_history)
 
     p = sub.add_parser("log", help="记录失败日志")
     p.add_argument("name")

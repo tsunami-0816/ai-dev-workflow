@@ -283,6 +283,13 @@ wf prompt <步骤号>                  # 只打印该步提示词模板全文
 wf list                             # 所有项目与当前阶段
 wf steps                            # 列出 steps.yaml 登记的步骤（--check 校验一致性）
 
+# 自动迭代（自学习闭环，全部可查可回滚）
+wf retro [--write]                  # 自迭代复盘：失败日志根因 + 未结 backlog → 改进提案
+wf iterate start --reason "..." --evidence "..."   # 开始一次自动迭代（要求 doctor+pytest 基线全绿）
+wf iterate finish --summary "..."   # 结束：全绿自动提交(auto-iter:)+写 WORKFLOW_自动迭代日志.md；不绿自动回滚
+wf iterate abort                    # 放弃并回滚到迭代前
+wf history                          # 查看自动迭代日志（改了什么/为什么/commit/回滚命令）
+
 # 队列事实列（状态/完成日期/当前卡点）：从看板+门禁推导，禁止手改
 wf queue --sync                     # 回写队列事实列并重建生产并行看板
 wf queue --check --allow-missing    # 校验队列是否与看板/门禁一致（CI 用）
