@@ -344,6 +344,10 @@ def _scan_forbid(content: str, forbids: list[str]) -> list[str]:
     """
     hits = []
     for line in content.splitlines():
+        # 引用行（> 开头）是规则原文/免责声明（如「> 强制卡点：P1 未清零前禁止进入第 9 步」），
+        # 不是对当前产物的结论性否定，跳过（修复 ecom-scrape-rpa-dashboard 安全报告 forbid 误伤）。
+        if line.lstrip().startswith(">"):
+            continue
         low_line = line.lower()
         matched = []
         for f in forbids:

@@ -291,6 +291,7 @@ wf queue --check --allow-missing    # 校验队列是否与看板/门禁一致�
 python scripts/workflow_completion_check.py projects/<项目名>
 
 # 工作流自身自检（CI 也跑；含「故意破坏文档、校验器必须报红」的负向用例）
+wf doctor                            # 一键体检：steps/queue/sop_view 三检 + git 工作区 + 失败日志审计
 python -m pytest scripts/tests -q
 ```
 

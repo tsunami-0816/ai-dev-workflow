@@ -93,15 +93,23 @@ def test_card_cli_exit_codes(tmp_path):
 
     bad = card_dir / "bad.yaml"
     bad.write_text("step: 5A\nproject: ''\nupdated_at: '2026/11/11'\nsources: []\n", encoding="utf-8")
-    # 旁路观察期：非法卡仅警告、exit 0
+    # 缺省行为跟随 workflow/gate_states.yaml：observe=仅警告 exit 0（含「待核」）；strict=阻塞 exit 1
+    # （G1 输入卡闸 2026-11-26 已由 gate_gatekeeper 自动翻 strict，测试不再假设固定处于观察期）
+    import yaml
+    gs = yaml.safe_load((ROOT / "workflow" / "gate_states.yaml").read_text(encoding="utf-8")) or {}
+    gate_status = ((gs.get("gates") or {}).get("input_card") or {}).get("status", "observe")
     ng = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "input_card_check.py"), "5A", str(bad)],
         capture_output=True, text=True,
     )
-    assert ng.returncode == 0, ng.stdout + ng.stderr
-    assert "待核" in ng.stdout
+    if gate_status == "strict":
+        assert ng.returncode == 1, ng.stdout + ng.stderr
+        assert "缺必填字段" in ng.stdout
+    else:
+        assert ng.returncode == 0, ng.stdout + ng.stderr
+        assert "待核" in ng.stdout
 
-    # --strict 转阻塞闸：非法卡 exit 1
+    # --strict 强制阻塞闸：非法卡 exit 1
     ng_strict = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "input_card_check.py"), "5A", str(bad), "--strict"],
         capture_output=True, text=True,

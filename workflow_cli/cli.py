@@ -9,6 +9,7 @@ wf — 从 0 到 1 项目自动工作流命令行工具
   wf next [项目名]                                            当前步骤 + 应使用的提示词模板
   wf prompt <步骤号>                                          打印指定步骤的提示词模板（如 wf prompt 6 / wf prompt 8.5 / wf prompt 0.1）
   wf step <步骤号>                                            单步卡：本步 SOP 原文 + 提示词路径 + 必交产物（只读本步）
+  wf doctor                                                  一键体检：steps/queue/sop视图三检 + git 工作区 + 失败日志审计
   wf advance <项目名> <阶段描述>                              更新看板「当前阶段」
   wf queue [--sync | --check [--allow-missing]]               队列事实列：从看板+门禁推导 / 回写 / 校验
   wf log <项目名> --step N --category ... --desc ...         记录失败日志
@@ -939,6 +940,73 @@ def cmd_advance(args):
     print(f"✅ 看板已更新：当前阶段 = {args.stage}")
 
 
+def cmd_doctor(_args):
+    """一键体检：三检一致 + git 工作区干净 + 失败日志审计。全绿退出 0，否则 1。"""
+    root = find_root()
+    rows = []
+
+    def run(label, cmd):
+        p = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        out = (p.stdout or "").strip() or (p.stderr or "").strip()
+        tail = out.splitlines()[-1] if out else ""
+        ok = p.returncode == 0
+        rows.append((label, ok, tail))
+        return ok
+
+    cli_path = str(root / "workflow_cli" / "cli.py")
+    run("steps 一致性", [sys.executable, cli_path, "steps", "--check"])
+    run("队列/看板一致", [sys.executable, cli_path, "queue", "--check"])
+    run("SOP 视图同步", [sys.executable, str(root / "scripts" / "sop_view.py"), "--check"])
+
+    # git 工作区：忽略嵌套子仓库（projects/<x>/ 自带 .git 的目录是独立项目仓库）
+    dirty = []
+    try:
+        g = subprocess.run(["git", "status", "--porcelain"], cwd=str(root), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        for l in (g.stdout or "").splitlines():
+            if not l.strip():
+                continue
+            rel = l[3:].strip().strip('"')
+            parts = rel.replace("\\", "/").split("/")
+            if len(parts) >= 2 and parts[0] == "projects" and (root / "projects" / parts[1] / ".git").exists():
+                continue
+            dirty.append(l)
+    except Exception as e:  # git 不可用时只告警
+        rows.append(("git 工作区", True, f"跳过（git 不可用：{e}）"))
+    else:
+        rows.append(("git 工作区", not dirty,
+                     "干净" if not dirty else f"{len(dirty)} 项未提交/未跟踪（{dirty[0][:60]}）"))
+
+    # 失败日志审计（信息项，不参与红绿）
+    logs = sorted((root / "projects").glob("*/_失败日志.md"))
+    total = 0
+    cause = {}
+    for p in logs:
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", line):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            total += 1
+            if len(cells) > 7:
+                c = cells[7] or "其他"
+                cause[c] = cause.get(c, 0) + 1
+    top = "、".join(f"{k}×{v}" for k, v in sorted(cause.items(), key=lambda kv: -kv[1])[:3])
+    rows.append(("失败日志审计", True, f"{len(logs)} 份项目日志 / 共 {total} 条返工"
+                                      + (f"；根因 Top3：{top}" if top else "")))
+
+    print("🩺 workflow doctor")
+    reds = 0
+    for label, ok, tail in rows:
+        print(f"  {'✅' if ok else '🔴'} {label} — {tail}")
+        if not ok:
+            reds += 1
+    if reds:
+        print(f"🔴 体检发现 {reds} 项异常")
+        sys.exit(1)
+    print("🟢 体检全绿")
+
+
 def cmd_log(args):
     root = find_root()
     script = root / "scripts" / "log_failure.py"
@@ -1024,6 +1092,9 @@ def main():
     p = sub.add_parser("steps", help="列出/校验 workflow/steps.yaml")
     p.add_argument("--check", action="store_true", help="校验提示词/fallback/看板/主控是否对得上")
     p.set_defaults(fn=cmd_steps)
+
+    p = sub.add_parser("doctor", help="一键体检：steps/queue/sop视图三检 + git 工作区 + 失败日志审计")
+    p.set_defaults(fn=cmd_doctor)
 
     p = sub.add_parser("log", help="记录失败日志")
     p.add_argument("name")

@@ -208,7 +208,10 @@ def test_check_detects_flowchart_drift(fake_root):
     path = fake_root / "WORKFLOW_工作流主控.md"
     text = path.read_text(encoding="utf-8")
     assert "10.6 简历适配产出" in text
-    path.write_text(text.replace("10.6 简历适配产出", "简历适配产出"), encoding="utf-8")
+    # 流程图里 10.6 出现两处（生产线行 + I3 复用行），必须全删才算「流程图漏了这个步骤」
+    mutated = text.replace("10.6", "（已删）")
+    assert "10.6" not in mutated
+    path.write_text(mutated, encoding="utf-8")
     result = _run(["steps", "--check"], fake_root)
     assert result.returncode != 0, "流程图漏步骤却仍然判绿 = 校验失效"
     assert "流程图缺少步骤 10.6" in result.stdout
