@@ -5,6 +5,7 @@
 
     <template v-else>
       <view class="mast">
+        <text class="back" @tap="backFromForm">← 返回</text>
         <view class="ub-rule" />
         <view class="mast-row">
           <text class="ub-num mast-no">预约</text>
@@ -84,9 +85,11 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { createBooking } from '@/api'
+import { createBooking, fetchPackageDetail } from '@/api'
 import type { BookingCreateData } from '@/api/types'
 import { hasToken, goLogin } from '@/utils/auth'
+import { saveBookingDraft, clearBookingDraft, takeBookingDraft } from '@/utils/bookingDraft'
+import { dateWindow, splitFieldError } from '@/utils/bookingForm'
 import BookingDone from '@/components/BookingDone.vue'
 
 const slots = ['上午', '下午', '晚间']
@@ -103,17 +106,7 @@ const remark = ref('')
 const errors = reactive({ date: '', slot: '', contact: '' })
 const submitting = ref(false)
 const done = ref<BookingCreateData | null>(null)
-
-function fmt(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const now = new Date()
-const minDate = fmt(now)
-const maxDate = fmt(new Date(now.getTime() + 30 * 86400000))
+const { minDate, maxDate } = dateWindow()
 
 onLoad((query) => {
   const q = (query || {}) as Record<string, string>
@@ -122,8 +115,49 @@ onLoad((query) => {
   price.value = q.price || ''
   if (!packageId.value) {
     uni.showToast({ title: '缺少套餐编号', icon: 'none' })
+    return
   }
+  // 直链/登录回跳时 query 可能没有 title、price：回落接口补全，避免「套餐」栏空白
+  if (!packageTitle.value) fillPackageFromApi()
+  restoreDraft()
 })
+
+function saveDraft(): void {
+  saveBookingDraft({
+    packageId: packageId.value,
+    bookDate: bookDate.value,
+    slot: slot.value,
+    contact: contact.value,
+    remark: remark.value,
+    at: Date.now()
+  })
+}
+
+function clearDraft(): void {
+  clearBookingDraft()
+}
+
+/** 登录回跳后恢复填写内容；草稿只认同一套餐、且日期仍在可约窗口内 */
+function restoreDraft(): void {
+  const draft = takeBookingDraft(packageId.value)
+  if (!draft) return
+  if (draft.bookDate && draft.bookDate >= minDate && draft.bookDate <= maxDate) bookDate.value = draft.bookDate
+  if (draft.slot && slots.indexOf(draft.slot) >= 0) slot.value = draft.slot
+  if (draft.contact) contact.value = draft.contact
+  if (draft.remark) remark.value = draft.remark
+  if (draft.bookDate || draft.slot || draft.contact || draft.remark) {
+    uni.showToast({ title: '已恢复上次填写的内容', icon: 'none' })
+  }
+}
+
+/** 用 /api/packages/{id} 补齐套餐名与价格；失败就保持占位文案，不弹错 */
+async function fillPackageFromApi(): Promise<void> {
+  const res = await fetchPackageDetail(packageId.value)
+  if (res.code === 0 && res.data) {
+    packageTitle.value = res.data.title
+    price.value = String(res.data.price)
+  }
+}
 
 function onDate(e: unknown): void {
   const detail = (e as { detail?: { value?: string } }).detail
@@ -184,6 +218,7 @@ async function submit(): Promise<void> {
   // #endif
 
   if (!hasToken()) {
+    saveDraft()
     goLogin(loginRedirect())
     return
   }
@@ -200,9 +235,11 @@ async function submit(): Promise<void> {
 
   if (res.code === 0 && res.data) {
     done.value = res.data
+    clearDraft()
     return
   }
   if (res.code === 40101 || res.code === 40103) {
+    saveDraft()
     goLogin(loginRedirect())
     return
   }
@@ -211,12 +248,11 @@ async function submit(): Promise<void> {
     return
   }
   if (res.code === 40001) {
-    const msg = res.msg || '参数不合法'
-    if (msg.includes('contact')) errors.contact = msg.replace('contact ', '')
-    else if (msg.includes('bookDate')) errors.date = msg.replace('bookDate ', '')
-    else if (msg.includes('slot')) errors.slot = msg.replace('slot ', '')
-    else if (msg.includes('packageId')) uni.showToast({ title: '套餐无效，请重新选择', icon: 'none' })
-    else uni.showToast({ title: msg, icon: 'none' })
+    const { field, text } = splitFieldError(res.msg || '')
+    if (field === 'contact') errors.contact = text
+    else if (field === 'bookDate') errors.date = text
+    else if (field === 'slot') errors.slot = text
+    else uni.showToast({ title: field === 'packageId' ? '套餐无效，请重新选择' : text, icon: 'none' })
     return
   }
   uni.showToast({ title: res.msg || '提交失败', icon: 'none' })
@@ -226,6 +262,23 @@ function goMy(): void {
   uni.switchTab({ url: '/pages/my/index' })
 }
 
+/** 返回上一页（第 9 步走查反馈 F-03）；直链打开时回落该套餐详情，再不行回首页 */
+function backFromForm(): void {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack()
+    return
+  }
+  if (packageId.value) {
+    uni.redirectTo({
+      url: '/pages/package/detail?id=' + packageId.value,
+      fail: () => uni.switchTab({ url: '/pages/index/index' })
+    })
+    return
+  }
+  uni.switchTab({ url: '/pages/index/index' })
+}
+
 function backHome(): void {
   uni.switchTab({ url: '/pages/index/index' })
 }
@@ -233,170 +286,90 @@ function backHome(): void {
 
 <style scoped>
 .ub-page {
-  min-height: 100vh;
-  padding: 0 var(--gutter) 64px;
-  background-color: var(--ub-ground);
+min-height: 100vh; padding: 0 var(--gutter) 64px; background-color: var(--ub-ground);
 }
-
 .mast {
-  padding-top: var(--sp-3);
+padding-top: var(--sp-3);
 }
-
+.back {
+display: flex; align-items: center; min-height: var(--tap-min); font-size: var(--fs-small); color: var(--ub-silver); letter-spacing: 0.08em;
+}
 .mast-row {
-  display: flex;
-  justify-content: space-between;
-  padding: var(--sp-2) 0 var(--sp-1);
+display: flex; justify-content: space-between; padding: var(--sp-2) 0 var(--sp-1);
 }
-
-.mast-no,
-.mast-words {
-  font-size: var(--fs-small);
-  color: var(--ub-silver);
-  letter-spacing: 0.08em;
+.mast-no, .mast-words {
+font-size: var(--fs-small); color: var(--ub-silver); letter-spacing: 0.08em;
 }
-
 .pkg {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: var(--sp-3) 0;
+display: flex; align-items: baseline; justify-content: space-between; padding: var(--sp-3) 0;
 }
-
 .pkg-title {
-  font-family: var(--ub-serif);
-  font-weight: 600;
-  font-size: 20px;
-  color: var(--ub-paper);
+font-family: var(--ub-serif); font-weight: 600; font-size: 20px; color: var(--ub-paper);
 }
-
 .pkg-price {
-  font-size: var(--fs-num);
-  color: var(--ub-paper);
+font-size: var(--fs-num); color: var(--ub-paper);
 }
-
 .form {
-  padding-top: var(--sp-1);
+padding-top: var(--sp-1);
 }
-
 .field {
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--ub-line);
+padding: var(--sp-3) 0; border-bottom: 1px solid var(--ub-line);
 }
-
 .label {
-  display: block;
-  font-size: var(--fs-small);
-  color: var(--ub-silver);
-  letter-spacing: 0.08em;
-  margin-bottom: var(--sp-2);
+display: block; font-size: var(--fs-small); color: var(--ub-silver); letter-spacing: 0.08em; margin-bottom: var(--sp-2);
 }
-
 .control {
-  background-color: transparent;
-  border: none;
-  width: 100%;
-  min-height: var(--tap-min);
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-body);
-  color: var(--ub-paper);
+background-color: transparent; border: none; width: 100%; min-height: var(--tap-min); display: flex; align-items: center; font-size: var(--fs-body); color: var(--ub-paper);
 }
-
 .input {
-  height: var(--tap-min);
+height: var(--tap-min);
 }
-
 .textarea {
-  background-color: transparent;
-  border: none;
-  height: 88px;
-  line-height: 1.6;
+background-color: transparent; border: none; height: 88px; line-height: 1.6;
 }
-
 .value {
-  color: var(--ub-paper);
+color: var(--ub-paper);
 }
-
 .placeholder {
-  color: var(--ub-silver);
+color: var(--ub-silver);
 }
-
 .slots {
-  display: flex;
+display: flex;
 }
-
 .slot {
-  min-width: 88px;
-  min-height: var(--tap-min);
-  margin-right: var(--sp-1);
-  border: 1px solid var(--ub-line);
-  border-radius: var(--radius-tag);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ub-silver);
-  font-size: var(--fs-body);
+min-width: 88px; min-height: var(--tap-min); margin-right: var(--sp-1); border: 1px solid var(--ub-line); border-radius: var(--radius-tag); display: flex; align-items: center; justify-content: center; color: var(--ub-silver); font-size: var(--fs-body);
 }
-
 .slot.active {
-  border-color: var(--ub-paper);
-  color: var(--ub-paper);
+border-color: var(--ub-paper); color: var(--ub-paper);
 }
-
 .err {
-  display: block;
-  margin-top: var(--sp-1);
-  font-size: var(--fs-small);
-  color: var(--ub-stamp);
+display: block; margin-top: var(--sp-1); font-size: var(--fs-small); color: var(--ub-stamp);
 }
-
 .counter {
-  display: block;
-  text-align: right;
-  margin-top: var(--sp-1);
+display: block; text-align: right; margin-top: var(--sp-1);
 }
-
 .submit {
-  width: 100%;
-  height: 48px;
-  margin-top: var(--sp-4);
-  background-color: var(--ub-paper);
-  color: var(--ub-ground);
-  border-radius: var(--radius-btn);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+width: 100%; height: 48px; margin-top: var(--sp-4); background-color: var(--ub-paper); color: var(--ub-ground); border-radius: var(--radius-btn); font-size: var(--fs-body); font-weight: 600; display: flex; align-items: center; justify-content: center;
 }
-
 .submit.busy {
-  opacity: 0.6;
+opacity: 0.6;
 }
-
 .tip {
-  display: block;
-  margin-top: var(--sp-2);
-  text-align: center;
+display: block; margin-top: var(--sp-2); text-align: center;
 }
-
 .btn-primary {
-  width: 100%;
-  height: 48px;
-  background-color: var(--ub-paper);
-  color: var(--ub-ground);
-  border-radius: var(--radius-btn);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+width: 100%; height: 48px; background-color: var(--ub-paper); color: var(--ub-ground); border-radius: var(--radius-btn); display: flex; align-items: center; justify-content: center;
 }
-
-/* #ifdef H5 */
-/* ---- 桌面版（≥900px）：表单收窄成阅读宽度，按钮不再横贯整屏 ---- */
-@media (min-width: 900px) {
-  .ub-page { max-width: 680px; }
-  .submit { width: 320px; }
-  .tip { text-align: left; }
+/* #ifdef H5 */ /* ---- 桌面版（≥900px）：表单收窄成阅读宽度，按钮不再横贯整屏 ---- */ @media (min-width: 900px) {
+.ub-page {
+max-width: 680px;
+}
+.submit {
+width: 320px;
+}
+.tip {
+text-align: left;
+}
 }
 /* #endif */
 </style>

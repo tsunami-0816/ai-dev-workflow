@@ -4,8 +4,8 @@
 
 | 脚本 | 解决的 AI 问题 | 在工作流哪一步用 |
 |---|---|---|
-| `dependency_checker.py` | AI 幻觉依赖（编造不存在的包/版本号） | 第 3 步架构评审人工卡点、第 6 步冒烟前 |
-| `env_preflight.py` | 架构写得漂亮但本机没装工具/端口被占/内存不够 | 第 3 步架构评审人工卡点、第 5A 步完成定义（`--smoke`） |
+| `dependency_checker.py` | AI 幻觉依赖（编造不存在的包/版本号） | 第 3 步架构自动闸、第 6 步冒烟前 |
+| `env_preflight.py` | 架构写得漂亮但本机没装工具/端口被占/内存不够 | 第 3 步架构自动闸、第 5A 步完成定义（`--smoke`） |
 | `security_scan_secrets.py` | 硬编码密钥、敏感信息泄露 | 第 8.5 步安全扫描 |
 | `prepush_check.py` | push 后密钥/大文件撤不回（公开仓库尤其致命） | 第 10.5 步 GitHub 推送前（push 前必跑） |
 | `api_contract_validator.py` | 前后端接口对不上（沉默的不一致） | 第 6 步冒烟后、第 7 步联调前 |

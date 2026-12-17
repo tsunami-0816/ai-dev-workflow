@@ -83,3 +83,11 @@ projects/_队列/
 # ===== 工作流自身一次性产出（保留本地，不入库）=====
 step00_产出_*/
 docs/_jd_crop/
+
+# ===== 临时命令输出（Agent 一次性脚本/日志，不入库）=====
+.run/
+
+# ===== Cocos Creator 构建缓存（生成物，不入库）=====
+projects/cocos-playable-ad-lab/library/
+projects/cocos-playable-ad-lab/temp/
+projects/cocos-playable-ad-lab/local/

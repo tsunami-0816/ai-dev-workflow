@@ -272,16 +272,31 @@ def check_tracked_files(root: Path) -> dict:
 
 
 def check_history_secrets(root: Path, ignore_patterns: list[str]) -> dict:
-    """`git log -p --all` 全历史扫描疑似密钥。"""
+    """`git log -p --all` 全历史扫描疑似密钥。
+
+    2026-11-26（改进建议 #133 / 本项目 P1）：无 commit 时 `git log` 扫不到任何东西，
+    旧实现把这种「什么都没扫」当成 ok，等价假绿。现在先断言 HEAD 存在：
+    无 HEAD / 读不到历史 → status=red（历史扫描不可信），禁止 push。
+    """
     result = {"check": "Git 历史密钥扫描（git log -p --all）", "status": "ok",
               "details": "", "items": [], "ignored": 0}
+
+    code, head, _ = _run(["git", "rev-parse", "--verify", "HEAD"], root, timeout=15)
+    if code != 0 or not head.strip():
+        result["status"] = "red"
+        result["details"] = ("仓库尚无任何提交（无 HEAD）：历史密钥扫描没有可扫内容，"
+                             "结果不可信。请先 `git add` + `git commit`，再重跑本脚本；"
+                             "commit 之后、push 之前是本闸的唯一合法执行点。")
+        result["items"] = ["顺序：commit → prepush_check → push（不可倒置）"]
+        return result
+
     code, out, err = _run(
         ["git", "-c", "core.quotepath=false", "log", "-p", "--all", "--no-color", "--no-ext-diff"],
         root, timeout=300)
     if code != 0:
-        # 没有 commit 的空仓库不算红，但也判定不了
-        result["status"] = "skip"
-        result["details"] = f"无法读取 Git 历史：{_tail(err or out)}"
+        # 有 HEAD 却读不出 patch（git 异常/超大历史）→ 判定不了，按红处理，不许当通过
+        result["status"] = "red"
+        result["details"] = f"无法读取 Git 历史（结果不可信）：{_tail(err or out)}"
         return result
 
     ignored_hit_files = set()

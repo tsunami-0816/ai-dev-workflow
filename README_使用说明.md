@@ -1,6 +1,6 @@
 # 从 0 到 1 项目自动工作流 · 使用说明
 
-> 主控 [`WORKFLOW_工作流主控.md`](WORKFLOW_工作流主控.md) 是 <100 行的入口指针；四个域的唯一权威分别是 `WORKFLOW_步骤定义.md`（步骤）、`WORKFLOW_规则库.md`（规则 R1–R25）、`WORKFLOW_卡点协议.md`（卡点 / 闸门）、`WORKFLOW_执行约定.md`（单步协议 / 回流 / 看板）。本文件只讲「怎么用」，不复述流程细节；冲突时以专项文件为准。
+> **规则来源只有一个：[`WORKFLOW_SOP.md`](WORKFLOW_SOP.md)。** `WORKFLOW_工作流主控.md` 是入口与流程图；`WORKFLOW_步骤定义.md`、`WORKFLOW_规则库.md`、`WORKFLOW_卡点协议.md`、`WORKFLOW_执行约定.md` 自 2026-12-09 起只保留机器校验用的索引，不再持有规则正文。本文件只讲「怎么用」，不复述流程细节；冲突时以 SOP 为准。
 
 ---
 

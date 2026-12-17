@@ -1,0 +1,26 @@
+{
+  "note": "优化前：未限制 DPR（移动视口 dpr=2，780x1688 画布），4x CPU 节流（CDP Emulation.setCPUThrottlingRate=4），Edge headless 2026-12-16 本机实测（verify run6）",
+  "environment": {
+    "browser": "Microsoft Edge headless (Chromium)",
+    "viewport": "390x844 dpr=2 (canvas 780x1688)",
+    "cpuThrottle": 4,
+    "gpu": "SwiftShader 软件渲染 (--disable-gpu)"
+  },
+  "measured": {
+    "avgFps": 27.6,
+    "p95FrameMs": 44.1,
+    "frames": 252,
+    "fpsSamples": [
+      24.3,
+      28.4,
+      27.9,
+      28.1,
+      28.2,
+      28.6,
+      27.7,
+      27.5,
+      27.7
+    ],
+    "heapGrowthPct": -35.6
+  }
+}

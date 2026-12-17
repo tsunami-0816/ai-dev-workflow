@@ -37,6 +37,8 @@ npm run check:build
 
 平台判定集中在 `src/utils/env.ts`（`#ifdef H5` / `#ifdef MP-WEIXIN`），业务代码不散落条件编译。
 
+**图片资产**：4 张套餐样片在 `src/static/covers/cover-1..4.jpg`（1200×1500，4:5），**由 AI 生成，是 demo 素材、非实拍**；画面意图与生成记录见 `projects/uniapp-miniapp-release-loop/.creative-design/covers-20261125/brief.md`（原始下载留 `_raw-cover-N.jpg`）。详情页与首页 hero 用 `<image mode="aspectFill">` 渲染，加载失败回落「样片准备中」。
+
 ## 3. 页面与链路
 
 | 页面 | 路径 | 链路 | 接口 |

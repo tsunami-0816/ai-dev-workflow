@@ -53,6 +53,14 @@ STATUS_CUT = "cut"
 STATUS_UNKNOWN = "unknown"
 STATUS_EVIDENCE = "MAPPING_EVIDENCE"  # stage 10：✅ 行缺「验证证据」
 
+# 2026-11-26（改进建议 #134 / 本项目 P2）：跨阶段归属列。
+# 映射表每个设计条目都有「最晚产出证据的步骤」，旧实现一律按当前阶段判，
+# 把 step8/step10 才产的文档在第 6 步判成 ❌未实现（本项目首跑 ❌6 全属此因，第 10 步再红 6 条）。
+# 该列为可选：填了 → owner_step > stage 的行记为 ⏳待后续阶段，不计入阻塞；不填 → 行为与旧版一致。
+OWNER_COLUMN_ALIASES = ("阶段归属", "归属阶段", "owner_step", "owner")
+_STEP_RE = re.compile(r"(\d+(?:\.\d+)?)")
+STATUS_PENDING = "pending"
+
 # 「验证证据」占位值（交付阶段一律视为没写证据）
 EVIDENCE_PLACEHOLDERS = {"", "无", "待补", "待补充", "待验证", "todo", "tbd", "n/a", "na", "..."}
 
@@ -70,6 +78,20 @@ def _evidence_is_empty(value: str) -> bool:
 
 def _cell(value: str) -> str:
     return value.strip().strip("*").strip()
+
+
+def _owner_step(value: str) -> float | None:
+    """解析「阶段归属」列：接受 6 / 8.5 / step10 / 第10步 等写法；无法解析 → None（按旧逻辑处理）。"""
+    v = _cell(value or "")
+    if not v:
+        return None
+    m = _STEP_RE.search(v)
+    if not m:
+        return None
+    try:
+        return float(m.group(1))
+    except ValueError:
+        return None
 
 
 def _load_baseline_criteria(root: Path) -> tuple[set[str], bool]:
@@ -143,6 +165,8 @@ def check_project(project_dir: str | Path, stage: str = "10",
         "unverified": 0,
         "missing": 0,
         "cut": 0,
+        "pending": 0,
+        "pending_rows": [],
         "min_rows": min_rows,
         "evidence_missing": 0,
         "evidence_missing_rows": [],
@@ -186,6 +210,11 @@ def check_project(project_dir: str | Path, stage: str = "10",
         row_id = get("编号")
         if not row_id:
             continue
+        owner_raw = ""
+        for alias in OWNER_COLUMN_ALIASES:
+            if alias in idx:
+                owner_raw = get(alias)
+                break
         rows.append({
             "id": row_id,
             "source": get("设计来源"),
@@ -196,6 +225,8 @@ def check_project(project_dir: str | Path, stage: str = "10",
             "status_raw": get("状态"),
             "evidence": get("验证证据"),
             "criterion": get("验收指标"),
+            "owner_raw": owner_raw,
+            "owner": _owner_step(owner_raw),
             "row": " | ".join(cells),
         })
 
@@ -207,7 +238,16 @@ def check_project(project_dir: str | Path, stage: str = "10",
 
     seen_ids = {}
     problems = []
+    stage_num = _owner_step(stage)
+    if stage_num is None:
+        stage_num = 10.0
     for r in rows:
+        # 跨阶段归属：证据最晚在当前阶段之后产出 → 记 ⏳待后续阶段，不参与阻塞计数
+        if r["owner"] is not None and r["owner"] > stage_num:
+            result["pending"] += 1
+            result["pending_rows"].append(f"{r['id']}(归属 {r['owner_raw']})")
+            seen_ids.setdefault(r["id"], r)
+            continue
         cls = _classify(r["status_raw"])
         if cls == STATUS_VERIFIED:
             result["verified"] += 1
@@ -351,6 +391,7 @@ def main():
         else:
             print(f"条目 {r['total']}：✅ 已验证 {r['verified']} / ⚠️ 未验证 {r['unverified']} / "
                   f"❌ 未实现 {r['missing']} / ✂️ 砍掉 {r['cut']}"
+                  + (f" / ⏳ 归后续阶段 {r['pending']}" if r["pending"] else "")
                   + (f" / ✅缺证据 {r['evidence_missing']}" if r["evidence_missing"] else ""))
             if r["status"] == "MAPPING_NOT_READY":
                 print(f"🔴 {r['details']}（stage {r['stage']} 不允许）")

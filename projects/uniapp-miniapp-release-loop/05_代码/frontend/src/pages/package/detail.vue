@@ -11,6 +11,7 @@
 
     <template v-else-if="item">
       <view class="mast">
+        <text class="back" @tap="goBack">← 返回</text>
         <view class="ub-rule" />
         <view class="mast-row">
           <text class="ub-num mast-no">No.{{ pad(item.id) }}</text>
@@ -42,7 +43,16 @@
 
       <view class="ub-rule" />
 
-      <view class="photo" />
+      <view class="photo">
+        <image
+          v-if="item.coverUrl && !coverBroken"
+          class="photo-img"
+          :src="item.coverUrl"
+          mode="aspectFill"
+          @error="coverBroken = true"
+        />
+        <text v-else class="photo-empty">样片准备中</text>
+      </view>
 
       <view class="bar ub-safe-bottom">
         <button class="btn-primary" @tap="goBooking">立即预约</button>
@@ -61,6 +71,7 @@ const item = ref<PackageVO | null>(null)
 const loading = ref(true)
 const errorMsg = ref('')
 const expanded = ref(false)
+const coverBroken = ref(false)
 let packageId = 0
 
 const needFold = computed(() => (item.value?.summary || '').length > 52)
@@ -68,6 +79,7 @@ const needFold = computed(() => (item.value?.summary || '').length > 52)
 async function load(): Promise<void> {
   loading.value = true
   errorMsg.value = ''
+  coverBroken.value = false
   const res = await fetchPackageDetail(packageId)
   if (res.code === 0 && res.data) {
     item.value = res.data
@@ -97,6 +109,16 @@ function goBooking(): void {
   })
 }
 
+/** 返回上一页；从外部直链打开（无页面栈）时回落首页，避免「点了没反应」。 */
+function goBack(): void {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack()
+    return
+  }
+  uni.switchTab({ url: '/pages/index/index' })
+}
+
 function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
@@ -111,6 +133,16 @@ function pad(n: number): string {
 
 .mast {
   padding-top: var(--sp-3);
+}
+
+/* 返回入口（第 9 步走查反馈 F-03）：详情页原本没有回退入口，直链打开时无处可去 */
+.back {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  font-size: var(--fs-small);
+  color: var(--ub-silver);
+  letter-spacing: 0.08em;
 }
 
 .mast-row {
@@ -156,6 +188,7 @@ function pad(n: number): string {
      mp-weixin 对 aspect-ratio 支持不稳定，这里用 padding-bottom 125%（4:5）兜底，
      两条写法结果一致，且 margin 拆成合法简写（Q-006 / D-30）。 */
   position: relative;
+  overflow: hidden;
   /* 出血宽度 = 视口宽，故高度取 125vw 即 4:5；vw 在 H5 与 mp-weixin 都稳定，
      避免 WXSS 对 calc(百分比 + 长度 × 系数) 的兼容差异。 */
   width: calc(100% + var(--gutter) * 2);
@@ -163,6 +196,26 @@ function pad(n: number): string {
   margin: var(--sp-3) calc(var(--gutter) * -1);
   background-color: var(--ub-photo);
   border-bottom: 1px solid var(--ub-line);
+}
+
+/* 样片（第 9 步走查反馈 F-04）：数据库 cover_url 指向 /static/covers/cover-N.jpg，
+   之前只有空图位、文件也不存在；现在真实渲染，加载失败回落空态文案。 */
+.photo-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.photo-empty {
+  position: absolute;
+  left: var(--gutter);
+  bottom: var(--sp-3);
+  font-size: var(--fs-small);
+  color: var(--ub-silver);
+  letter-spacing: 0.08em;
 }
 
 .section {

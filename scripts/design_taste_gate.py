@@ -23,6 +23,27 @@ import subprocess
 import sys
 from pathlib import Path
 
+# 2026-11-26（改进建议 #136 / 本项目 P5）：按「设计语言」给白名单，而不是全局关规则。
+# 本项目实测 17 findings 中 14 条是误报：账本/纸感设计（eyebrow 小标、等宽数字、编号列、
+# 发丝线、描边盒、奶油底、3 字体族）被当成「AI 模板特征」。这些是刻意的设计语言，不是缺陷。
+DESIGN_LANGUAGES = {
+    "default": [],
+    "ledger": ["eyebrow", "mono", "numbering", "hairline", "outlined-box",
+               "palette-cream", "font-count"],
+    "paper": ["eyebrow", "mono", "numbering", "hairline", "outlined-box",
+              "palette-cream", "font-count"],
+    "glass": ["palette-cream", "font-count"],
+}
+ALLOW_REASONS = {
+    "eyebrow": "小标/栏目眉是有意的排版层级",
+    "mono": "等宽数字是账本/数据可读性选择",
+    "numbering": "编号列是条目索引，不是装饰",
+    "hairline": "发丝线是纸感分隔手段",
+    "outlined-box": "描边盒替代阴影，属纸墨语言",
+    "palette-cream": "奶油底是纸感底色，非默认白",
+    "font-count": "标题/正文/数字三族是有意分工",
+}
+
 
 def run_inspect(url: str, as_app: bool, out_dir: str) -> tuple[int, str, str]:
     """调 node inspect.mjs，返回 (returncode, stdout, stderr)"""
@@ -70,7 +91,24 @@ def parse_json_output(stdout: str) -> dict | None:
     return None
 
 
-def print_report(data: dict | None, returncode: int):
+def apply_allowlist(findings: list, allow_rules: set[str]) -> tuple[list, list]:
+    """把白名单规则标 _allowed，返回 (allowed, 其余)。白名单只在指定设计语言下生效，证据原样保留。"""
+    allowed, rest = [], []
+    for f in findings:
+        rule = ""
+        if isinstance(f, dict):
+            rule = str(f.get("rule") or f.get("id") or f.get("name") or "")
+        if rule and rule in allow_rules:
+            if isinstance(f, dict):
+                f["_allowed"] = True
+                f["_allow_reason"] = ALLOW_REASONS.get(rule, "该设计语言下有意为之")
+            allowed.append(f)
+        else:
+            rest.append(f)
+    return allowed, rest
+
+
+def print_report(data: dict | None, returncode: int, allowed: list | None = None, allow_rules: set[str] | None = None):
     print("\n" + "=" * 60)
     print("前端 taste 审美检测报告")
     print("=" * 60)
@@ -85,7 +123,7 @@ def print_report(data: dict | None, returncode: int):
         # inspect 的 JSON 结构不确定，通用打印
         findings = data.get("fail") or data.get("findings") or data.get("violations") or []
         if findings:
-            print(f"\nFAIL 项 {len(findings)} 条：")
+            print(f"\nFAIL 项 {len(findings)} 条（未过白名单）：")
             for f in findings[:20]:
                 if isinstance(f, dict):
                     rule = f.get("rule", f.get("name", "?"))
@@ -93,6 +131,13 @@ def print_report(data: dict | None, returncode: int):
                     print(f"  - [{rule}] {str(why)[:120]}")
                 else:
                     print(f"  - {str(f)[:120]}")
+    if allowed:
+        print(f"\nALLOW 项 {len(allowed)} 条（设计语言白名单放行，证据保留可复核）：")
+        for f in allowed[:20]:
+            rule = f.get("rule") or f.get("id") or f.get("name") if isinstance(f, dict) else str(f)[:30]
+            reason = f.get("_allow_reason", "") if isinstance(f, dict) else ""
+            print(f"  - [{rule}] {reason}")
+        print(f"  白名单规则：{', '.join(sorted(allow_rules or [])) or '(空)'}")
     print("=" * 60 + "\n")
 
 
@@ -104,6 +149,11 @@ def main():
     ap.add_argument("--json", help="把 JSON 结果写到指定文件")
     ap.add_argument("--project", help="项目名（用于自动记入 WORKFLOW_taste_gate_观察.md）")
     ap.add_argument("--project-type", default="", help="项目类型 b2b-admin/landing/portfolio/internal-tool")
+    ap.add_argument("--design-language", default="default",
+                    choices=sorted(DESIGN_LANGUAGES),
+                    help="设计语言白名单：default=不白名单；ledger/paper=账本纸感；glass=玻璃拟态")
+    ap.add_argument("--allow-rules", default="",
+                    help="额外白名单规则名，逗号分隔（叠加在 --design-language 之上）")
     args = ap.parse_args()
 
     print(f"🔍 taste 检测：{args.url} {'(app模式)' if args.app else ''}")
@@ -113,12 +163,31 @@ def main():
         print(f"stderr: {stderr[:500]}")
 
     data = parse_json_output(stdout)
-    print_report(data, rc)
+
+    allow_rules = set(DESIGN_LANGUAGES.get(args.design_language, []))
+    if args.allow_rules.strip():
+        allow_rules |= {r.strip() for r in args.allow_rules.split(",") if r.strip()}
+
+    allowed, rest = [], []
+    if isinstance(data, dict):
+        rows = data.get("fail") or data.get("findings") or data.get("violations") or []
+        if isinstance(rows, list) and allow_rules:
+            allowed, rest = apply_allowlist(rows, allow_rules)
+            # 把白名单结果写回 data，报告与 JSON 口径一致
+            for key in ("fail", "findings", "violations"):
+                if key in data and isinstance(data[key], list):
+                    data[key] = rest
+            data["allowed"] = allowed
+            data["design_language"] = args.design_language
+
+    print_report(data, rc, allowed=allowed, allow_rules=allow_rules)
 
     if args.json:
         out = Path(args.json)
         out.write_text(
-            json.dumps({"returncode": rc, "data": data, "stderr": stderr[:500]}, ensure_ascii=False, indent=2),
+            json.dumps({"returncode": rc, "design_language": args.design_language,
+                        "allow_rules": sorted(allow_rules), "data": data, "stderr": stderr[:500]},
+                       ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         print(f"📄 JSON 写入：{out}")

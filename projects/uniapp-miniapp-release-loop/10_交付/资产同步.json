@@ -1,0 +1,33 @@
+{
+  "project": "uniapp-miniapp-release-loop",
+  "title": "写真预约双端（H5 + 微信小程序）",
+  "tags": ["frontend", "uniapp", "java"],
+  "one_liner": "uni-app 写真预约 demo：H5 与微信小程序共用 6 页，Spring Boot 后端 5 接口 4 表，79 条自动化用例全绿。",
+  "period": "2026.11",
+  "github": "",
+  "local_path": "project/工作流测试/projects/uniapp-miniapp-release-loop/",
+  "material_path": "工作流测试/projects/uniapp-miniapp-release-loop/10_交付/简历项目描述.md",
+  "tech": "uni-app / Vue3 / TypeScript / Spring Boot 3 / MySQL / Redis / RabbitMQ / Node 云函数",
+  "bullets": [
+    "一套代码出 H5 与微信小程序双端 6 页，双端只在登录身份、请求通道、样式单位、标题语义 4 处分叉；样式走 CSS 变量 token，移动端 375 与 414 两档横向溢出 0，17 条还原标注无超过 8px 的偏差",
+    "登录双通道：H5 账号口令换 2 小时 JWT；小程序 uni.login 取 code，经 getOpenid 云函数换 openid 建号",
+    "预约提交用唯一索引 + Redis 幂等键双保险，同人同日同时段连发 3 次只落 1 行，返回首单并标 duplicated",
+    "小程序侧自建 Node 云函数代理：HMAC 签名、3 秒超时、失败重试 1 次、统一错误码，绕开未备案域名不能直连的限制",
+    "套餐列表 Redis 缓存 300 秒 + 单 key 单飞，10 并发冷缓存只回源 2 次",
+    "实测：双端 build 通过（小程序 6 页）；79 条 pytest 用例全绿、0 failed；预约端到端 P95 34.1ms（阈值 800ms）；缓存命中 90.5%；JMeter 50 线程 10.1k TPS、P95 9ms；安全扫描 P0/P1 为 0、接口渗透 9/9"
+  ],
+  "scenes": ["页面搭建", "交互实现", "移动端适配", "接口对接", "小程序"],
+  "jd_angle": "以 uni-app 双端 6 页、375 与 414 响应式适配、RESTful 接口对接切入，对应 Web 端与 H5/小程序页面搭建、交互实现场景",
+  "experience": {
+    "period": "2026.11",
+    "paras": [
+      "摄影工作室的档期登记场景：客人看套餐、挑日期、留手机号，店里按单联系。个人主体小程序拿不到商户号，所以不做支付与短信；开发环境是单机 4G 显卡笔记本，中间件全部单机起。",
+      "前端 6 页共用一套 Vue3+TS 代码，双端只在登录身份、请求通道、样式单位、标题语义 4 处分叉；后端 Spring Boot 5 路径 6 操作、4 张表；小程序侧加 Node 云函数代理绕开未备案域名不能直连的限制。"
+    ],
+    "outcome": "双端 build exit 0（小程序产物 6 页）；79/79 用例通过、0 failed；预约端到端 P95 34.1ms（阈值 800ms）；缓存命中 90.5%；JMeter 50 线程 10.1k TPS、P95 9ms；安全扫描 P0/P1=0、接口渗透 9/9。未验证：小程序真机、提审、发布、回滚（缺 AppSecret 与备案）。"
+  },
+  "gap_code": "G9",
+  "gap_close_note": "uniapp-miniapp-release-loop 2026-11-26 闭环：双端 build exit 0、79/79 用例、P0/P1=0（真机/提审/发布/回滚四件外部依赖未验证）",
+  "index_no": 24,
+  "bullet_no": 25
+}

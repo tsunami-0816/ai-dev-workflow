@@ -117,7 +117,7 @@ def audit_ledger(project_dir: str) -> int:
     print(f"  ⚠️ 疑似漏记 {len(missing)} 条（同阶段在失败日志里 0 条记录）：")
     for qid, step, status, desc in missing:
         print(f"    - {qid} · 第{step}步 · {status} · {desc[:40]}")
-    print("  建议：能补的用 `python scripts/log_failure.py <项目目录> --step <阶段> ...` 补记；"
+    print("  建议：能补的用 `python scripts/log_failure.py <项目目录> --step <阶段> ... --backfill` 补记；"
           "已在台账写清根因且补不回的，在复盘里注明。")
     return 0
 
@@ -157,6 +157,9 @@ def main():
     ap.add_argument("--rule", default="", help="本次是哪条工作流规则兜住/失效（如 R13），可留空")
     ap.add_argument("--response-type", default="retry", choices=RESPONSE_TYPES,
                     help="失败响应类型：stop/retry/human/transient（G3），默认 retry")
+    ap.add_argument("--backfill", action="store_true",
+                    help="补记标志（2026-11-26 P8）：--audit 事后才发现漏记的条目，"
+                         "写入时在描述后标「（补记）」，复盘统计可区分当场记录与事后补记")
     args = ap.parse_args()
 
     if args.audit:
@@ -203,7 +206,10 @@ def main():
         log_path.write_text(TEMPLATE_HEADER, encoding="utf-8")
 
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    row = (f"| {now} | 第{step}步 | {_cell(args.category)} | {_cell(args.desc)} | "
+    desc = _cell(args.desc)
+    if args.backfill:
+        desc = desc + "（补记）"
+    row = (f"| {now} | 第{step}步 | {_cell(args.category)} | {desc} | "
            f"{_cell(args.ai_error)} | {_cell(args.human_catch)} | {rounds} | "
            f"{_cell(args.root_cause)} | {_cell(args.impact_file)} | {_cell(args.repro)} | {rule or '—'} | "
            f"{args.response_type} |\n")
@@ -211,8 +217,8 @@ def main():
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(row)
 
-    print(f"✅ 已记录到 {log_path}")
-    print(f"   [{args.category}] 第{step}步：{args.desc}")
+    print(f"✅ 已记录到 {log_path}" + ("（补记）" if args.backfill else ""))
+    print(f"   [{args.category}] 第{step}步：{desc}")
 
     # 顺带输出当前统计
     lines = log_path.read_text(encoding="utf-8").splitlines()

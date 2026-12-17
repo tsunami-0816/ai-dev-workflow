@@ -23,15 +23,24 @@
     </view>
 
     <template v-else-if="hero">
-      <view class="hero">
+      <view class="hero" @tap="openHero">
         <view class="hero-copy">
           <text class="ub-title hero-title">{{ hero.title }}</text>
           <text class="hero-sub">{{ tagsOf(hero) }}</text>
           <text class="ub-num hero-price">{{ priceText(hero.price) }}</text>
           <text class="ub-small hero-note">{{ list.length }} 个套餐，30 天内可约</text>
+          <text class="hero-link">查看这一档 ›</text>
         </view>
         <view class="hero-photo">
-          <view class="photo-inner" />
+          <view class="photo-inner">
+            <image
+              v-if="hero && hero.coverUrl && !coverBroken"
+              class="hero-img"
+              :src="hero.coverUrl"
+              mode="aspectFill"
+              @error="coverBroken = true"
+            />
+          </view>
           <text class="photo-no">01 / {{ pad(list.length) }}</text>
         </view>
       </view>
@@ -82,6 +91,8 @@ const shown = computed<PackageVO[]>(() => props.list.slice(1))
 const TICK_MS = 300
 const tickingId = ref<number | null>(null)
 const tickValue = ref(0)
+/** 样片加载失败时回落空图位，避免出现破图图标（第 9 步走查反馈 F-04） */
+const coverBroken = ref(false)
 const reduceMotion = ((): boolean => {
   try {
     const w = typeof window !== 'undefined' ? window : null
@@ -90,6 +101,11 @@ const reduceMotion = ((): boolean => {
     return false
   }
 })()
+
+/** hero 可点（第 9 步走查：首档看着像"不可约"，实际只是没绑事件）；直接跳转，不做价格跳动以免无反馈空等 */
+function openHero(): void {
+  if (props.hero) emit('open', props.hero)
+}
 
 function onOpen(p: PackageVO): void {
   if (reduceMotion || tickingId.value !== null) {
@@ -160,6 +176,8 @@ function pad(n: number): string {
 .hero-sub { display: block; margin-top: var(--sp-1); font-size: var(--fs-body); color: var(--ub-silver); }
 .hero-price { display: block; margin-top: var(--sp-3); color: var(--ub-paper); }
 .hero-note { display: block; margin-top: var(--sp-1); }
+/* 第 9 步走查：首档大图可点，需要可见的可点提示，否则用户以为它不能约 */
+.hero-link { display: block; margin-top: var(--sp-2); font-size: var(--fs-small); color: var(--ub-silver); letter-spacing: 0.08em; }
 .hero-photo {
   position: relative;
   width: 46%;
@@ -175,6 +193,12 @@ function pad(n: number): string {
   bottom: 10px;
   left: 10px;
   border: 1px solid rgba(242, 237, 228, 0.18);
+  overflow: hidden;
+}
+.hero-img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .photo-no {
   position: absolute;
@@ -184,6 +208,7 @@ function pad(n: number): string {
   font-size: 11px;
   letter-spacing: 0.08em;
   color: rgba(242, 237, 228, 0.72);
+  text-shadow: 0 1px 2px rgba(14, 43, 38, 0.85);
 }
 .hero-rule { margin: var(--sp-1) 0 0; }
 
@@ -270,5 +295,10 @@ function pad(n: number): string {
   .row-no { left: -32px; width: 24px; font-size: 14px; }
   .sk-row { height: var(--row-h); }
 }
+/* #endif */
+
+/* #ifdef H5 */
+.hero { cursor: pointer; }
+.hero-link { text-decoration: underline; text-underline-offset: 3px; }
 /* #endif */
 </style>

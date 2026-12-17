@@ -48,9 +48,14 @@ COMPONENT_LIB_DEFAULTS = [
 ]
 
 
-def run_impeccable(target: str) -> list:
-    """调用 npx impeccable detect --json，返回 findings 列表"""
-    # Windows 上用 npx.cmd，Linux/Mac 用 npx
+def run_impeccable(target: str) -> tuple[str, list]:
+    """调用 npx impeccable detect --json，返回 (status, findings)。
+
+    2026-11-26（改进建议 #135 / 本项目 P3）：旧实现把「扫描失败」「没有输出」「真 0 条发现」
+    一律返回 []，main 里当 ✅ 放行——本项目第 6 步就是这样报了「设计质量通过」，
+    而真实状态是 1440 首屏空白 61%、h1=null、图片 0、动效 0（Q-023 假绿）。
+    现在 status 三态：ok（拿到 JSON findings，含空数组）/ unknown（没产出 findings）/ failed（扫描失败）。
+    """
     npx_cmd = "npx.cmd" if sys.platform == "win32" else "npx"
     cmd = [npx_cmd, "--yes", "impeccable", "detect", target, "--json"]
     try:
@@ -65,25 +70,23 @@ def run_impeccable(target: str) -> list:
         # impeccable exit code 2 = 有发现，0 = 干净，1 = 扫不了
         if result.returncode == 1:
             print(f"❌ impeccable 扫描失败：{result.stderr[:500]}")
-            return []
-        # 解析 JSON 输出
+            return "failed", []
         stdout = result.stdout.strip()
         if not stdout:
-            return []
-        # 有时候 stdout 前面有非 JSON 行，找到第一个 [ 开始解析
+            return "unknown", []
         json_start = stdout.find("[")
         if json_start < 0:
-            return []
-        return json.loads(stdout[json_start:])
+            return "unknown", []
+        return "ok", json.loads(stdout[json_start:])
     except FileNotFoundError:
         print("❌ 未找到 npx，请先安装 Node.js（需要 Node 22+）")
-        return []
+        return "failed", []
     except subprocess.TimeoutExpired:
         print("❌ impeccable 扫描超时（120s）")
-        return []
+        return "failed", []
     except json.JSONDecodeError as e:
         print(f"⚠️ impeccable 输出 JSON 解析失败：{e}")
-        return []
+        return "unknown", []
 
 
 def apply_component_lib_overrides(findings: list) -> list:
@@ -115,6 +118,7 @@ def summarize(findings: list) -> dict:
         by_category[cat][sev] = by_category[cat].get(sev, 0) + 1
     return {
         "total": len(findings),
+        "scan_status": "ok",
         "by_severity": {k: len(v) for k, v in by_severity.items()},
         "by_category": by_category,
         "findings": findings,
@@ -166,9 +170,24 @@ def main():
     target = args.url or args.path
     print(f"🔍 正在扫描：{target}")
 
-    findings = run_impeccable(target)
+    findings_status, findings = run_impeccable(target)
+
+    # UNKNOWN ≠ PASS：拿不到 findings 时不得判通过（P3，2026-11-26）
+    if findings_status != "ok":
+        reason = ("检测器未产出 findings（可能页面空白/未被真正扫描/输出非 JSON）"
+                  if findings_status == "unknown" else "检测器执行失败")
+        print(f"❓ UNKNOWN：{reason} → **不得视为通过**")
+        print("   补法：① 确认 --url 可访问且页面有真实内容；② 改用 taste 链路产出 report.json 后核对；"
+              "③ 截图 + 首屏断言（h1 存在、图片 naturalWidth>0、动效非 0）作为旁证。")
+        sys.exit(2)
+
     if not findings:
-        print("✅ 未发现问题（或扫描失败）")
+        print("✅ 扫描已执行，findings 为 0 条（检测器确实跑过并返回空数组）")
+        if args.json:
+            summary0 = {"total": 0, "by_severity": {"error": 0, "warning": 0, "advisory": 0},
+                        "by_category": {}, "findings": [], "scan_status": "ok"}
+            Path(args.json).write_text(json.dumps(summary0, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"📄 JSON 结果已写入：{args.json}")
         sys.exit(0)
 
     # 自检计数（R12）：解析到多少条 finding

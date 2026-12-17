@@ -1,0 +1,140 @@
+{
+  "note": "优化后：运行时 DPR 限制 1x（390x844 画布）+ UI Label/Graphics 缓存，同环境同脚本实测（verify run7）",
+  "environment": {
+    "browser": "Microsoft Edge headless (Chromium)",
+    "viewport": "390x844 dpr=2 -> 运行时 DPR capped 1x (canvas 390x844)",
+    "cpuThrottle": 4,
+    "gpu": "SwiftShader 软件渲染 (--disable-gpu)"
+  },
+  "measured": {
+    "avgFps": 59.5,
+    "p95FrameMs": 20,
+    "fpsSamples": [
+      56.1,
+      59.2,
+      60,
+      59.6,
+      60.2,
+      60.2,
+      59.9,
+      60,
+      60
+    ],
+    "frames": 546,
+    "seconds": 9.2,
+    "heapStartMB": 32.14,
+    "heapEndMB": 33.53,
+    "heapGrowthPct": 4.3,
+    "firstInteractiveMs": 2.4
+  },
+  "endOfRun": {
+    "avgFps": 59.7,
+    "p95FrameMs": 19.1,
+    "fpsSamples": [
+      56.1,
+      59.2,
+      60,
+      59.6,
+      60.2,
+      60.2,
+      59.9,
+      60,
+      60,
+      60,
+      60.1,
+      60,
+      59.8,
+      60.1,
+      60,
+      59.5,
+      60.4,
+      60.1,
+      59.3
+    ],
+    "frames": 1179,
+    "seconds": 19.8,
+    "heapStartMB": 32.14,
+    "heapEndMB": 32.71,
+    "heapGrowthPct": 1.8,
+    "firstInteractiveMs": 2.4
+  },
+  "events": [
+    "ad_loaded",
+    "ad_start",
+    "progress",
+    "progress",
+    "progress",
+    "progress",
+    "ad_complete",
+    "cta_click"
+  ],
+  "sim": {
+    "state": "cta",
+    "result": "success",
+    "score": 8,
+    "missed": 0,
+    "timeLeft": 0.75,
+    "elapsed": 19.25,
+    "target": 8,
+    "maxMiss": 3,
+    "balls": [
+      {
+        "id": 1,
+        "x": 0.0682686782674864,
+        "y": -3.112433179968285,
+        "vy": 3.5139310444705187,
+        "caught": true
+      },
+      {
+        "id": 2,
+        "x": -1.671611234662123,
+        "y": -3.1074202072226864,
+        "vy": 3.1518620459362863,
+        "caught": true
+      },
+      {
+        "id": 3,
+        "x": -1.0870248613646254,
+        "y": -3.12610867932383,
+        "vy": 3.003235706035048,
+        "caught": true
+      },
+      {
+        "id": 4,
+        "x": 0.9055011676391587,
+        "y": -3.1116508821020084,
+        "vy": 3.412680424377322,
+        "caught": true
+      },
+      {
+        "id": 5,
+        "x": 0.7293267679633573,
+        "y": -3.118364280222801,
+        "vy": 3.551088362094015,
+        "caught": true
+      },
+      {
+        "id": 6,
+        "x": -1.180927277659066,
+        "y": -3.1392780208851345,
+        "vy": 3.0170387053862213,
+        "caught": true
+      },
+      {
+        "id": 7,
+        "x": -1.2091112605994567,
+        "y": -3.1156957797770257,
+        "vy": 3.19803233044222,
+        "caught": true
+      },
+      {
+        "id": 8,
+        "x": -1.1289243005448952,
+        "y": -3.1208614112682516,
+        "vy": 3.317978299409151,
+        "caught": true
+      }
+    ],
+    "collectorX": -1.129
+  }
+}

@@ -103,10 +103,13 @@ async function load(reset = true): Promise<void> {
     total.value = res.data.total
     hasMore.value = list.value.length < res.data.total
   } else if (res.code === 40101 || res.code === 40103) {
+    // 登录态失效（过期/登出）：清会话并告知原因，避免用户只看到「还没有登录」而不知道为什么
+    const hadToken = hasToken()
     clearSession()
     loggedIn.value = false
     user.value = null
     errorMsg.value = ''
+    if (hadToken) uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
   } else if (reset) {
     errorMsg.value = res.msg || '加载失败'
   }

@@ -138,8 +138,8 @@ export async function requestApi<T>(
       }
       const body = normalize<T>(res.data)
       if (body) {
-        // 登录态失效：清本地会话，由页面决定是否跳登录（不在此处强制跳转，避免死循环）
-        if (body.code === 40103) clearSession()
+        // 登录态失效（40101 未登录/无效、40103 过期）：清本地会话，由页面决定是否跳登录（不在此处强制跳转，避免死循环）
+        if (body.code === 40101 || body.code === 40103) clearSession()
         return body
       }
       return { code: 50001, msg: '服务开小差了，请稍后重试', data: null }
