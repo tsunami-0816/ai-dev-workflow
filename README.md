@@ -181,7 +181,7 @@ projects/生产异常答疑AI助手/
 ai-dev-workflow/
 ├── README.md                  ← 你正在看的
 ├── **WORKFLOW_SOP.md**        ← **唯一规则来源**：三条路线全流程 + 7 处人工卡点 + 自动闸 + 变更记录
-├── WORKFLOW_SOP_差异台账.md     ← SOP 建立时的 30 条差异裁决记录（已闭环，留作追溯）
+├── docs/archive/WORKFLOW_SOP_差异台账.md  ← SOP 建立时的 30 条差异裁决记录（已闭环，归档追溯）
 ├── **SOP视图.html**           ← SOP 的可视化页面（由脚本从 SOP 现场渲染，不是第二份内容）
 ├── WORKFLOW_工作流主控.md       ← 入口与流程图（不含规则正文）
 ├── WORKFLOW_步骤定义.md         ← 机器索引：步骤 id / 名称 / 提示词

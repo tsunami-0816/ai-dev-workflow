@@ -200,7 +200,7 @@ footer code{font-size:11.5px}
   <div class="brand">
     <b>SOP · 工作流</b>
     <span>从 0 到 1 项目自动流水线</span>
-    <div class="ver"><i></i>v1.3 · 源指纹 9a501f88</div>
+    <div class="ver"><i></i>v1.3 · 源指纹 3ba8fe4b</div>
   </div>
   <div class="searchbox">
     <input id="q" type="search" placeholder="搜步骤 / 卡点 / 规则…（按 / 聚焦）" autocomplete="off">
@@ -208,7 +208,7 @@ footer code{font-size:11.5px}
   <nav class="nav" id="nav"><a href="#sec-0" class="nav-i">0　这份文件怎么用</a><a href="#sec-1" class="nav-i">1　全局模型</a><a href="#sec-2" class="nav-i">2　生产线 SOP（step00 → 11）</a><a href="#sec-3" class="nav-i">3　翻新线 SOP（F0–F4）</a><a href="#sec-4" class="nav-i">4　迭代线 SOP（I0–I3）</a><a href="#sec-5" class="nav-i">5　横切协议</a><a href="#sec-6" class="nav-i">6　规则索引（正文已并入上文，此处只留 id / 一句话 / 落点）</a><a href="#sec-7" class="nav-i">7　口令表（唯一版本）</a><a href="#sec-8" class="nav-i">8　本次审计结论（为什么会有隐患）</a><a href="#sec-9" class="nav-i">9　迁移计划（P0–P4 已执行完毕，2026-12-09）</a><a href="#sec-10" class="nav-i">10　变更记录</a></nav>
   <div class="rail-foot">
     本页由 <code>scripts/sop_view.py</code> 从 <code>WORKFLOW_SOP.md</code> 生成<br>
-    生成于 2026-12-09 03:20
+    生成于 2026-12-17 18:58
   </div>
 </aside>
 
@@ -224,8 +224,8 @@ footer code{font-size:11.5px}
     <p>每一步做什么、交什么、谁说了算。人工卡点只有橙色的那几处，其余全部由脚本判绿就往下走。</p>
     <div class="meta">
       <span>版本 <b>v1.3</b></span>
-      <span>源文件指纹 <b>9a501f88</b></span>
-      <span>生成 <b>2026-12-09 03:20</b></span>
+      <span>源文件指纹 <b>3ba8fe4b</b></span>
+      <span>生成 <b>2026-12-17 18:58</b></span>
     </div>
     <div class="kpis"><div class="kpi "><b>19</b><span>生产线步骤</span></div><div class="kpi "><b>5</b><span>翻新线步骤</span></div><div class="kpi "><b>4</b><span>迭代线步骤</span></div><div class="kpi human"><b>7</b><span>处人工卡点</span></div><div class="kpi auto"><b>15</b><span>道机器闸门</span></div><div class="kpi "><b>29</b><span>条规则</span></div></div>
   </header>
@@ -270,7 +270,7 @@ footer code{font-size:11.5px}
 <ul class="list">
 <li><strong>新对话接手</strong> → §5.4 恢复清单 → 本项目 <code>_项目状态.md</code> → 本步小节。</li>
 <li><strong>日常推进</strong> → §7 口令表 → 本步小节 → 跑闸门 → 回写看板 → <code>run_log add</code>。</li>
-<li><strong>改流程 / 体检</strong> → §8 审计结论 → <code>WORKFLOW_SOP_差异台账.md</code> → §0.4 四件事。</li>
+<li><strong>改流程 / 体检</strong> → §8 审计结论 → <code>docs/archive/WORKFLOW_SOP_差异台账.md</code> → §0.4 四件事。</li>
 </ul>
 </div>
 </section>
@@ -615,7 +615,7 @@ footer code{font-size:11.5px}
 <ul class="list">
 <li><strong>不是规则太多，是同一规则有多个副本</strong>。规则条目 26 条本身不算多；真正的问题是每条平均有 2.3 处正文。</li>
 <li><strong>最危险的 3 条（v1.1 已处理）</strong>：R-3 状态矛盾 → 改为自动闸；10.0 门禁缺 <code>--stage</code> → 已写成两段门禁；"联调检查清单"与"唯一台账" → 复核后判定是我误判（清单不是问题清单），改名 + 写清职责即可。</li>
-<li>全部 30 条问题见 <code>WORKFLOW_SOP_差异台账.md</code>，每条带两处出处与建议处置。</li>
+<li>全部 30 条问题见 <code>docs/archive/WORKFLOW_SOP_差异台账.md</code>，每条带两处出处与建议处置。</li>
 </ul>
 </div>
 <div class="block" id="h-8-3-建议的修剪顺序"><h3>8.3 建议的修剪顺序</h3>
