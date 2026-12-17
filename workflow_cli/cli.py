@@ -13,6 +13,8 @@ wf — 从 0 到 1 项目自动工作流命令行工具
   wf retro [--write]                                         自迭代复盘：失败日志根因 + 未结 backlog → 改进提案
   wf iterate start --reason ... --evidence ... / finish --summary ... / abort   自动迭代闭环（全绿自动提交+记日志，不绿自动回滚）
   wf history [-n 10]                                         查看 WORKFLOW_自动迭代日志.md 最近 N 条
+  wf reflect                                                 反思入口：失败日志新增行 → 反思卡 + 待反思表（wf log 自动调用）
+  wf digest                                                  自动迭代日报 → docs/自动迭代/日报_YYYYMMDD.md
   wf advance <项目名> <阶段描述>                              更新看板「当前阶段」
   wf queue [--sync | --check [--allow-missing]]               队列事实列：从看板+门禁推导 / 回写 / 校验
   wf log <项目名> --step N --category ... --desc ...         记录失败日志
@@ -456,6 +458,17 @@ def cmd_queue(args):
             print("✅ 生产并行看板已按队列重建（projects/_生产并行看板.md）")
         else:
             print("⚠️ 未找到 scripts/slots.py，看板未重建")
+        # 闭环自动复盘：状态刚变为「已完成」的项目 → 自动写一份 retro 复盘
+        newly_closed = []
+        for name, changed in diffs:
+            for f, old, new in changed:
+                if f == "状态" and not old.startswith("已完成") and new.startswith("已完成"):
+                    newly_closed.append(name)
+        if newly_closed:
+            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+            for name in newly_closed:
+                print(f"📝 检测到项目闭环：{name} → 自动触发复盘")
+            _retro_write(root, f"retro_{ts}.md")
         _print_missing(missing)
         return
 
@@ -1011,6 +1024,7 @@ def cmd_doctor(args):
             reds += 1
     if reds:
         print(f"🔴 体检发现 {reds} 项异常")
+        print("💡 反思提示：跑 `py -3.11 workflow_cli\\cli.py reflect` 看新增失败反思卡；红灯本身请先修或先回滚")
         sys.exit(1)
     print("🟢 体检全绿")
 
@@ -1081,6 +1095,24 @@ def _rollback(root: Path, base: str, base_untracked: list) -> list:
         except OSError:
             pass
     return removed
+
+
+def _retro_write(root: Path, filename: str) -> Path:
+    """把 wf retro 的报告写到 docs/自动迭代/<filename>（queue --sync 检测到闭环时自动调用）。"""
+    import io
+    import contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        # 复用 retro 的生成逻辑：临时开关 write 关掉，自己写文件
+        ns = argparse.Namespace(write=False)
+        cmd_retro(ns)
+    text = buf.getvalue().split("\n📝 已落盘")[0].strip() + "\n"
+    d = root / AUTO_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / filename
+    f.write_text(text, encoding="utf-8")
+    print(f"📝 已自动生成复盘：{f.relative_to(root)}")
+    return f
 
 
 def cmd_retro(args):
@@ -1157,6 +1189,43 @@ def cmd_retro(args):
         print(f"\n📝 已落盘：{f.relative_to(root)}")
 
 
+def _iter_changed_files(root: Path) -> list:
+    """本次迭代改动的文件（-c core.quotepath=false 保证中文路径不转义；忽略嵌套项目仓库）。"""
+    p = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"], cwd=str(root),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = []
+    for l in (p.stdout or "").splitlines():
+        if not l.strip():
+            continue
+        rel = l[3:].strip().strip('"')
+        parts = rel.replace("\\", "/").split("/")
+        if len(parts) >= 2 and parts[0] == "projects" and (root / "projects" / parts[1] / ".git").exists():
+            continue
+        out.append(rel)
+    return out
+
+
+def _recent_duplicate_iter(root: Path, summary: str):
+    """24h 内已有相同 summary 的自动迭代记录？返回该记录 id 或 None。"""
+    p = root / ITER_LOG
+    if not p.exists():
+        return None
+    now = datetime.datetime.now()
+    for l in p.read_text(encoding="utf-8").splitlines():
+        if not l.startswith("| IT-"):
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        if len(cells) < 3 or cells[2].strip() != summary.strip():
+            continue
+        try:
+            t = datetime.datetime.strptime(cells[1].strip(), "%Y-%m-%d %H:%M")
+        except ValueError:
+            continue
+        if abs((now - t).total_seconds()) <= 24 * 3600:
+            return cells[0]
+    return None
+
+
 def cmd_iterate(args):
     """自动迭代闭环：start（基线须全绿）→ 改文件 → finish（全绿自动提交+记日志；不绿自动回滚）/ abort。"""
     root = find_root()
@@ -1204,26 +1273,42 @@ def cmd_iterate(args):
         return
     # finish
     summary = args.summary.strip()
+    changed = _iter_changed_files(root)
+    # L1/L2 自动落地；L3（SOP 底线/卡点/判据松绑）默认拦截，需人工 --l3-ok
+    l3_hits = [c for c in changed if c.replace("\\", "/") in L3_PATHS]
+    if l3_hits and not getattr(args, "l3_ok", False):
+        removed = _rollback(root, base, state.get("untracked") or [])
+        row = f"| {it_id} | {now_s} | {summary}（L3 拦截，未落地） | {why} | {', '.join(l3_hits)} | 🔴 涉及 L3 高风险文件，只提案不自动改（人工确认后加 --l3-ok） | — | 已自动回滚到 `{base[:7]}` |"
+        _append_iter_log(root, row)
+        _git(root, "add", ITER_LOG)
+        _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}（L3 拦截）")
+        st_path.unlink()
+        print(f"🔴 自动迭代 {it_id} 触到 L3 高风险文件：{'、'.join(l3_hits)}，已回滚。按方案只提案不自动改；确需落地请人工确认后加 --l3-ok")
+        sys.exit(1)
+    # 24h 内同一改法不重复
+    dup = _recent_duplicate_iter(root, summary)
+    if dup:
+        removed = _rollback(root, base, state.get("untracked") or [])
+        row = f"| {it_id} | {now_s} | {summary}（24h 重复，跳过） | {why} | — | 🟡 与 {dup} 重复 | — | 已回滚到 `{base[:7]}` |"
+        _append_iter_log(root, row)
+        _git(root, "add", ITER_LOG)
+        _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}（24h 重复跳过）")
+        st_path.unlink()
+        print(f"🟡 24 小时内已有相同改法（{dup}），本次跳过并回滚")
+        sys.exit(1)
     ok, msg = _check_green(root, allow_dirty=True)
     if not ok:
         removed = _rollback(root, base, state.get("untracked") or [])
         row = f"| {it_id} | {now_s} | {summary}（未通过，自动回滚） | {why} | 删除 {len(removed)} 个新建文件 | 🔴 {msg} | — | 已自动回滚到 `{base[:7]}` |"
         _append_iter_log(root, row)
+        _set_pending_status(root, state.get("evidence", ""), "已回滚")
         _git(root, "add", ITER_LOG)
+        if (root / PENDING_FILE).exists():
+            _git(root, "add", PENDING_FILE)
         _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}（校验失败自动回滚）")
         st_path.unlink()
         print(f"🔴 自动迭代 {it_id} 校验未通过，已自动回滚到 {base[:7]}：{msg}")
         sys.exit(1)
-    # collect changed files (ignore nested project repos)
-    changed = []
-    for l in (_git(root, "status", "--porcelain").stdout or "").splitlines():
-        if not l.strip():
-            continue
-        rel = l[3:].strip().strip('"')
-        parts = rel.replace("\\", "/").split("/")
-        if len(parts) >= 2 and parts[0] == "projects" and (root / "projects" / parts[1] / ".git").exists():
-            continue
-        changed.append(rel)
     if not changed:
         st_path.unlink()
         print("⚠️ 没有任何文件改动，不提交（迭代结束）")
@@ -1237,6 +1322,9 @@ def cmd_iterate(args):
     files_s = ", ".join(f"`{x}`" for x in changed[:6]) + (f" 等 {len(changed)} 个" if len(changed) > 6 else "")
     row = f"| {it_id} | {now_s} | {summary} | {why} | {files_s} | 🟢 {msg} | `{h}` | `git revert {h}` |"
     _append_iter_log(root, row)
+    _set_pending_status(root, state.get("evidence", ""), f"已升级 {h}")
+    if (root / PENDING_FILE).exists():
+        _git(root, "add", PENDING_FILE)
     _git(root, "add", ITER_LOG)
     _git(root, "commit", "-q", "-m", f"chore(iter-log): 记录 {it_id}")
     st_path.unlink()
@@ -1256,6 +1344,187 @@ def cmd_history(args):
         print(l)
 
 
+AUTO_DIR = "docs/自动迭代"
+PENDING_FILE = "docs/自动迭代/待反思.md"
+SEEN_FILE = "docs/自动迭代/已反思.json"
+
+# 根因 → (自动建议方向, 默认风险等级)。L3 一律只提案，不自动改。
+REFLECT_HINT = {
+    "逻辑错误": ("给高频步骤补机器闸门/回归用例（step_gate_check / p0_cases）", "L2"),
+    "环境/配置": ("补 env_preflight 预检项（依赖/端口/编码/行尾）", "L2"),
+    "沉默的缺失": ("补产物存在性 + keywords/forbid 门禁", "L2"),
+    "上下文遗忘": ("把易忘约束写进本步提示词开头或 steps.yaml 强制字段", "L1"),
+    "跨文件不一致": ("补契约/映射表双向校验", "L2"),
+    "安全问题": ("补 security_scan_secrets / 依赖 CVE 扫描", "L2"),
+    "幻觉依赖/版本": ("补 dependency_checker 门禁", "L2"),
+    "需求理解偏差": ("补输入卡 sources 绑定 + 基线指标对照", "L2"),
+}
+# L3 保护文件：改到这些 = 改底线/卡点/判据松绑，自动迭代默认拦截（需 --l3-ok 人工确认）
+L3_PATHS = {
+    "WORKFLOW_SOP.md",
+    "workflow/gate_states.yaml",
+    "AGENTS.md",
+    ".cursor/rules/workflow.mdc",
+    ".trae/rules/project_rules.md",
+    ".github/copilot-instructions.md",
+}
+
+
+def _reflect_intake(root: Path, quiet: bool = False):
+    """扫描 _失败日志.md 新增行 → 生成反思卡（提案）+ 追加待反思表。首次运行只建基线。
+    返回新增编号列表。"""
+    import hashlib
+    d = root / AUTO_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    seen_path = root / SEEN_FILE
+    first_run = not seen_path.exists()
+    seen = {}
+    if not first_run:
+        try:
+            seen = json.loads(seen_path.read_text(encoding="utf-8")).get("lines", {})
+        except Exception:
+            seen = {}
+    logs = sorted((root / "projects").glob("*/_失败日志.md"))
+    fresh = []
+    for p in logs:
+        proj = p.parent.name
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = re.match(r"^\|\s*(\d{4}-\d{2}-\d{2})", line)
+            if not m:
+                continue
+            h = hashlib.sha1((proj + "|" + line.strip()).encode("utf-8")).hexdigest()[:16]
+            if h in seen:
+                continue
+            seen[h] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            if not first_run:
+                cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                fresh.append((proj, cells))
+    if first_run:
+        seen_path.write_text(json.dumps({"lines": seen}, ensure_ascii=False, indent=1), encoding="utf-8")
+        if not quiet:
+            print(f"ℹ️ wf reflect 首次初始化：{len(seen)} 条历史失败记录已登记为基线（不生成反思卡，后续新增才触发）")
+        return []
+    if not fresh:
+        seen_path.write_text(json.dumps({"lines": seen}, ensure_ascii=False, indent=1), encoding="utf-8")
+        if not quiet:
+            print("🟢 没有新的失败记录需要反思。")
+        return []
+    pending = root / PENDING_FILE
+    if not pending.exists():
+        pending.write_text(
+            "# 待反思（wf reflect 自动维护）\n\n"
+            "> 每条新失败记录自动生成一行 + 一张反思卡 `docs/自动迭代/提案_<编号>.md`。\n"
+            "> 状态：待反思 → 已升级 `<commit>` / 已回滚 / 驳回。\n\n"
+            "| 编号 | 时间 | 项目 | 步骤 | 根因 | 摘要 | 默认风险 | 状态 |\n"
+            "|---|---|---|---|---|---|---|---|\n",
+            encoding="utf-8",
+        )
+    ptext = pending.read_text(encoding="utf-8")
+    seq = len(re.findall(r"RF-\d{8}-\d+", ptext)) + 1
+    day = datetime.datetime.now().strftime("%Y%m%d")
+    new_ids = []
+    rows_md = []
+    for proj, cells in fresh:
+        time_s = cells[0] if len(cells) > 0 else ""
+        step = cells[1] if len(cells) > 1 else "?"
+        cat = cells[2] if len(cells) > 2 else ""
+        desc = (cells[3] if len(cells) > 3 else "").replace("|", "/")[:80]
+        cause = cells[7] if len(cells) > 7 else "其他"
+        hint, level = REFLECT_HINT.get(cause, ("复盘该根因，补对应门禁或提示词", "L2"))
+        rf = f"RF-{day}-{seq:02d}"
+        seq += 1
+        new_ids.append(rf)
+        rows_md.append(f"| {rf} | {datetime.datetime.now():%Y-%m-%d %H:%M} | {proj} | {step} | {cause} | {cat}：{desc} | {level} | 待反思 |")
+        card = f"""# 反思卡 · {rf}
+
+- **触发**：失败日志（项目 `{proj}` · {step} · {cat}）
+- **根因分类**：{cause}
+- **原始记录**：{cells[3] if len(cells) > 3 else ''}
+- **自动建议方向**：{hint}
+- **默认风险等级**：{level}（改 SOP 底线 / 人工卡点 / 判据松绑一律升 **L3**：只提案，不自动改）
+
+## 反思三问（Agent 接手时补齐）
+
+1. 现有规则 / 门禁 / 提示词为什么没兜住？
+2. 最小改法是什么（改哪个文件哪一段）？
+3. 怎么证明改完有效（补哪条测试 / 门禁用例）？
+
+## 落地
+
+`py -3.11 workflow_cli\\cli.py iterate start --reason "..." --evidence "{rf}"` → 改文件 → `iterate finish --summary "..."`
+"""
+        (d / f"提案_{rf}.md").write_text(card, encoding="utf-8")
+    pending.write_text(ptext.rstrip("\n") + "\n" + "\n".join(rows_md) + "\n", encoding="utf-8")
+    seen_path.write_text(json.dumps({"lines": seen}, ensure_ascii=False, indent=1), encoding="utf-8")
+    if not quiet:
+        print(f"🆕 新增 {len(new_ids)} 条待反思：" + "、".join(new_ids))
+        print(f"   已写入 {PENDING_FILE}；反思卡在 {AUTO_DIR}/提案_<编号>.md")
+    return new_ids
+
+
+def _set_pending_status(root: Path, evidence: str, status: str):
+    """把 evidence 里提到的 RF 编号在待反思表里改成指定状态。"""
+    ids = re.findall(r"RF-\d{8}-\d+", evidence or "")
+    if not ids:
+        return
+    p = root / PENDING_FILE
+    if not p.exists():
+        return
+    lines = p.read_text(encoding="utf-8").splitlines()
+    out = []
+    for l in lines:
+        for rid in ids:
+            if l.startswith(f"| {rid} |"):
+                cells = l.strip().strip("|").split("|")
+                if len(cells) >= 8:
+                    cells[7] = f" {status} "
+                l = "|" + "|".join(cells) + "|"
+        out.append(l)
+    p.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def cmd_reflect(_args):
+    """反思入口：扫描 _失败日志.md 新增行 → 生成反思卡 + 待反思表（wf log/queue --sync 自动调用）。"""
+    root = find_root()
+    _reflect_intake(root, quiet=False)
+
+
+def cmd_digest(_args):
+    """自动迭代日报：当天自动升级记录 + 待反思 + 体检状态 → docs/自动迭代/日报_YYYYMMDD.md。"""
+    root = find_root()
+    now = datetime.datetime.now()
+    day_s = now.strftime("%Y-%m-%d")
+    # 当天 auto-iter 记录
+    it_rows = []
+    lp = root / ITER_LOG
+    if lp.exists():
+        for l in lp.read_text(encoding="utf-8").splitlines():
+            if l.startswith("| IT-") and day_s in l.split("|")[2]:
+                it_rows.append(l)
+    # 待反思未结
+    pending_open = []
+    pp = root / PENDING_FILE
+    if pp.exists():
+        for l in pp.read_text(encoding="utf-8").splitlines():
+            if l.startswith("| RF-") and "待反思" in l:
+                pending_open.append(l.split("|")[1].strip())
+    out = [f"# 自动迭代日报 · {day_s}", "", f"生成时间：{now:%Y-%m-%d %H:%M}", "",
+           f"## 今日自动升级（{len(it_rows)} 条）", ""]
+    out += it_rows if it_rows else ["（今天还没有自动迭代落地记录）"]
+    out += ["", f"## 待反思（{len(pending_open)} 条）：" + ("、".join(pending_open) if pending_open else "无"), ""]
+    out += ["## 怎么看",
+            "- 改了什么/为什么/回滚命令：`wf history` 或 `WORKFLOW_自动迭代日志.md`",
+            "- 每次自动改动是独立 git commit（`auto-iter:` 前缀）+ 日志 commit（`chore(iter-log):`）",
+            "- 高风险（L3）改动不会自动落地，只进提案 / WORKFLOW_改进建议.md 等你确认"]
+    d = root / AUTO_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"日报_{now:%Y%m%d}.md"
+    text = "\n".join(out) + "\n"
+    f.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"📝 已落盘：{f.relative_to(root)}")
+
+
 def cmd_log(args):
     root = find_root()
     script = root / "scripts" / "log_failure.py"
@@ -1264,7 +1533,15 @@ def cmd_log(args):
            "--desc", args.desc, "--ai-error", args.ai_error or "",
            "--human-catch", args.human_catch or "",
            "--rounds", args.rounds, "--root-cause", args.root_cause]
-    sys.exit(subprocess.call(cmd))
+    rc = subprocess.call(cmd)
+    if rc == 0:
+        try:
+            ids = _reflect_intake(root, quiet=True)
+            if ids:
+                print("📝 已自动生成反思卡：" + "、".join(ids) + f"（见 {AUTO_DIR}/提案_<编号>.md）")
+        except Exception as e:
+            print(f"⚠️ 反思卡自动生成失败：{e}")
+    sys.exit(rc)
 
 
 def cmd_check(args):
@@ -1358,10 +1635,17 @@ def main():
     itp.add_argument("--rule", default="", help="涉及规则 id（如 R12）")
     itp.set_defaults(fn=cmd_iterate)
     itf = it_sub.add_parser("finish", help="结束：doctor+pytest 全绿则自动提交并写日志；不绿自动回滚")
-    itf.add_argument("--summary", required=True, help="改了什么（一句话）")
+    itf.add_argument("--summary", required=True, help="改了什么（一句话；24h 内同句不重复）")
+    itf.add_argument("--l3-ok", action="store_true", help="人工已确认：允许本次落 L3 高风险改动（SOP 底线/卡点/判据）")
     itf.set_defaults(fn=cmd_iterate)
     ita = it_sub.add_parser("abort", help="放弃并回滚到迭代前")
     ita.set_defaults(fn=cmd_iterate)
+
+    p = sub.add_parser("reflect", help="反思入口：扫描 _失败日志.md 新增行 → 生成反思卡 + 待反思表")
+    p.set_defaults(fn=cmd_reflect)
+
+    p = sub.add_parser("digest", help="自动迭代日报：当天升级记录 + 待反思 → docs/自动迭代/日报_YYYYMMDD.md")
+    p.set_defaults(fn=cmd_digest)
 
     p = sub.add_parser("history", help="查看自动迭代日志（最近 N 条）")
     p.add_argument("-n", type=int, default=10)

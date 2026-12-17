@@ -290,6 +290,8 @@ wf iterate start --reason "..." --evidence "..."   # 开始一次自动迭代（
 wf iterate finish --summary "..."   # 结束：全绿自动提交(auto-iter:)+写 WORKFLOW_自动迭代日志.md；不绿自动回滚
 wf iterate abort                    # 放弃并回滚到迭代前
 wf history                          # 查看自动迭代日志（改了什么/为什么/commit/回滚命令）
+wf reflect                          # 反思入口：失败日志新增行 → 反思卡 docs/自动迭代/提案_<编号>.md（wf log 自动调用）
+wf digest                           # 自动迭代日报：当天升级记录 + 待反思 → docs/自动迭代/日报_YYYYMMDD.md
 
 # 队列事实列（状态/完成日期/当前卡点）：从看板+门禁推导，禁止手改
 wf queue --sync                     # 回写队列事实列并重建生产并行看板
