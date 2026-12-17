@@ -8,6 +8,7 @@ wf — 从 0 到 1 项目自动工作流命令行工具
   wf status [项目名]                                          查看项目进度看板
   wf next [项目名]                                            当前步骤 + 应使用的提示词模板
   wf prompt <步骤号>                                          打印指定步骤的提示词模板（如 wf prompt 6 / wf prompt 8.5 / wf prompt 0.1）
+  wf step <步骤号>                                            单步卡：本步 SOP 原文 + 提示词路径 + 必交产物（只读本步）
   wf advance <项目名> <阶段描述>                              更新看板「当前阶段」
   wf queue [--sync | --check [--allow-missing]]               队列事实列：从看板+门禁推导 / 回写 / 校验
   wf log <项目名> --step N --category ... --desc ...         记录失败日志
@@ -846,6 +847,89 @@ def cmd_prompt(args):
     print(prompt.read_text(encoding="utf-8"))
 
 
+def _sop_step_excerpt(root: Path, sid: str) -> str:
+    """从 WORKFLOW_SOP.md 抽「本步」原文：优先 ### 标题含 step<id>，否则取表格行（翻新/迭代/设计模块）。"""
+    sop = root / "WORKFLOW_SOP.md"
+    if not sop.exists():
+        return ""
+    text = sop.read_text(encoding="utf-8")
+    pat = re.compile(r"step\s*" + re.escape(sid) + r"(?![\w.])")
+    heads = list(re.finditer(r"(?m)^### .*$", text))
+    for i, m in enumerate(heads):
+        if pat.search(m.group(0)):
+            start = m.start()
+            rest = text[m.end():]
+            nxt = re.search(r"(?m)^#{2,3} ", rest)
+            end = m.end() + nxt.start() if nxt else len(text)
+            return text[start:end].strip()
+    # 表格行兜底：| **F0 迁入建档** | ... / | I0 增量建档 | ... / | 0.1 | ...
+    rows = []
+    for l in text.splitlines():
+        if not l.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        if not cells:
+            continue
+        first = cells[0].replace("*", "").strip()
+        if first == sid or re.match(r"^" + re.escape(sid) + r"[\s·（(]", first):
+            rows.append(l.strip())
+    if rows:
+        return "\n".join(rows)
+    return ""
+
+
+def cmd_step(args):
+    """单步卡：只输出「本步规则原文 + 提示词路径 + 必交产物 + 回退」，
+    避免每步都整份读 55KB 的 SOP 和整份提示词。"""
+    root = find_root()
+    sid = str(args.id).strip()
+    sid_u = sid.upper()
+    entry, kind = None, ""
+    for s in _load_steps(root):
+        if str(s["id"]).upper() == sid_u:
+            entry, kind = s, "step"
+            break
+    if entry is None:
+        for d in _design_module(root):
+            if str(d.get("id", "")).upper() == sid_u:
+                entry, kind = d, "design"
+                break
+    if entry is None:
+        print(f"❌ steps.yaml 未登记步骤 {sid}（先用 `wf steps` 看已登记步骤）")
+        sys.exit(1)
+
+    owner = entry.get("owner")
+    print(f"【第 {sid} 步 · {entry.get('name', '')}】" + (f" owner={owner}" if owner else ""))
+    prompt = entry.get("prompt")
+    if prompt:
+        print(f"提示词：prompts/{prompt}（全文用 `wf prompt {sid}`；只读本步，不整段回灌历史）")
+    else:
+        print("提示词：无（按下方 SOP 原文用脚本/命令执行）")
+    if entry.get("input_card"):
+        print(f"输入卡：{entry['input_card']}")
+    arts = entry.get("artifacts") or []
+    if arts:
+        print("必交产物：")
+        for a in arts:
+            extra = ""
+            if a.get("keywords"):
+                extra += "  keywords=" + "/".join(str(k) for k in a["keywords"])
+            if a.get("requires_frontend"):
+                extra += "  [仅前端项目]"
+            if a.get("optional"):
+                extra += "  [可选]"
+            print(f"  - {a.get('path')} — {a.get('label', '')}{extra}")
+    if entry.get("fallback"):
+        print("回退步骤：" + "、".join(str(x) for x in entry["fallback"]))
+    print("单步循环：读状态/看板 → 只带本步输入(≤3 份) → 套模板 → 动手 → 落盘 → 过闸 → 回写看板 + run_log")
+    excerpt = _sop_step_excerpt(root, sid)
+    if excerpt:
+        print("\n—— WORKFLOW_SOP.md 本步原文 ——")
+        print(excerpt)
+    else:
+        print(f"\n（SOP 未找到 step {sid} 小节，请查 WORKFLOW_SOP.md §2/§3/§4）")
+
+
 def cmd_advance(args):
     root = find_root()
     board = project_dir(root, args.name) / "_项目状态.md"
@@ -920,6 +1004,10 @@ def main():
     p = sub.add_parser("prompt", help="打印指定步骤的提示词模板")
     p.add_argument("step")
     p.set_defaults(fn=cmd_prompt)
+
+    p = sub.add_parser("step", help="单步卡：本步 SOP 原文 + 提示词路径 + 必交产物（只读本步）")
+    p.add_argument("id", help="步骤号，如 1 / 5A / 6.5 / 8.5 / F0 / I0 / 0.4")
+    p.set_defaults(fn=cmd_step)
 
     p = sub.add_parser("advance", help="更新看板当前阶段")
     p.add_argument("name")

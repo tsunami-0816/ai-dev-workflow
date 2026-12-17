@@ -25,6 +25,7 @@
 | 17 | 2026-11-25 | `WORKFLOW_工作流主控.md`（口令表）、`WORKFLOW_执行约定.md`（三、项目锚点）、三份 `_项目状态.md` 标题 | 规则 | 并行期口令必须带项目名；Agent 回复首行固定 `【<项目> · 第 X 步】`；「人工检查通过」一次只解一个项目的卡点；看板进行中 ≥2 而口令不带项目名时必须先问不得猜；状态看板标题加项目名 | 起因：rn 与 uniapp 同一天都走「第 9 步」、同一个槽 A 接力，用户把 uniapp 的第 9 步读成「rn 已验收完又回退到第 9 步」，怀疑流程错乱 | 恢复主控三条口令原文；删执行约定「项目锚点」小节；标题去掉 `· <项目名>` |
 | 18 | 2026-12-17 | `.gitignore`、`projects/cocos-playable-ad-lab/_项目状态.md`、`WORKFLOW_项目队列.md` | 基线 | 提交 2026-11-25 以来 282 个未入库文件为基线（tag `baseline-20261217`）；`.run/` 与 cocos `library/temp/local` 加入忽略；给求职侧直接交付的 cocos 补极简看板，`queue --sync` 后状态=已完成（未过门禁） | 工作区 59 改动 + 119 未跟踪，出错无法回滚；cocos 缺看板导致 `queue --check` 红且 sync 误推为进行中 | `git checkout baseline-20261217`；删 cocos `_项目状态.md` 行恢复 |
 | 19 | 2026-12-17 | 根目录与 `docs/archive/` | 瘦身 | 删 `.run/`、`.pytest_cache/`、`__pycache__/`、`egg-info/`、`.screenshots/`、`step00_产出_*`、`docs/_jd_crop/`、`_shots/`、`jmeter.log`；`WORKFLOW_项目队列.md.bak-20261115` 与 `WORKFLOW_SOP_差异台账.md` 移入 `docs/archive/` 并更新 3 处引用；`WORKFLOW_改进建议.md` 90KB→6.7KB（122 条已闭环移入 `docs/archive/改进建议归档_20261217.md`，仅留 7 条未结） | 用户要求精简到极致、去掉无用物 | `git revert` 本条 commit；归档文件都在 `docs/archive/`，可随时移回 |
+| 20 | 2026-12-17 | `workflow_cli/cli.py`、`README.md`、`pyproject.toml`、`WORKFLOW_SOP.md` | 新增/合并 | 新增 `wf step <步骤号>` 单步卡（输出本步 SOP 原文 + 提示词路径 + 必交产物 + 回退步骤）；`README_使用说明.md` 合并进 `README.md` 后删除，`pyproject.toml` 的 readme 改为 `README.md`；修正 README 脚本数 21→26、提示词 21→22；SOP §2.0 加提速入口一行 | 每步整份读 55KB SOP 太慢；两份 README 都是"怎么用"；README 数字与实物不符 | 删 `cmd_step`/`_sop_step_excerpt` 与 `step` 子命令；`git show 0ebfb0c:README_使用说明.md` 可取回旧文件 |
 
 ## 规则类改动怎么自查
 

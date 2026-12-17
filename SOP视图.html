@@ -200,7 +200,7 @@ footer code{font-size:11.5px}
   <div class="brand">
     <b>SOP · 工作流</b>
     <span>从 0 到 1 项目自动流水线</span>
-    <div class="ver"><i></i>v1.3 · 源指纹 3ba8fe4b</div>
+    <div class="ver"><i></i>v1.3 · 源指纹 1a8815d4</div>
   </div>
   <div class="searchbox">
     <input id="q" type="search" placeholder="搜步骤 / 卡点 / 规则…（按 / 聚焦）" autocomplete="off">
@@ -208,7 +208,7 @@ footer code{font-size:11.5px}
   <nav class="nav" id="nav"><a href="#sec-0" class="nav-i">0　这份文件怎么用</a><a href="#sec-1" class="nav-i">1　全局模型</a><a href="#sec-2" class="nav-i">2　生产线 SOP（step00 → 11）</a><a href="#sec-3" class="nav-i">3　翻新线 SOP（F0–F4）</a><a href="#sec-4" class="nav-i">4　迭代线 SOP（I0–I3）</a><a href="#sec-5" class="nav-i">5　横切协议</a><a href="#sec-6" class="nav-i">6　规则索引（正文已并入上文，此处只留 id / 一句话 / 落点）</a><a href="#sec-7" class="nav-i">7　口令表（唯一版本）</a><a href="#sec-8" class="nav-i">8　本次审计结论（为什么会有隐患）</a><a href="#sec-9" class="nav-i">9　迁移计划（P0–P4 已执行完毕，2026-12-09）</a><a href="#sec-10" class="nav-i">10　变更记录</a></nav>
   <div class="rail-foot">
     本页由 <code>scripts/sop_view.py</code> 从 <code>WORKFLOW_SOP.md</code> 生成<br>
-    生成于 2026-12-17 18:58
+    生成于 2026-12-17 19:01
   </div>
 </aside>
 
@@ -224,8 +224,8 @@ footer code{font-size:11.5px}
     <p>每一步做什么、交什么、谁说了算。人工卡点只有橙色的那几处，其余全部由脚本判绿就往下走。</p>
     <div class="meta">
       <span>版本 <b>v1.3</b></span>
-      <span>源文件指纹 <b>3ba8fe4b</b></span>
-      <span>生成 <b>2026-12-17 18:58</b></span>
+      <span>源文件指纹 <b>1a8815d4</b></span>
+      <span>生成 <b>2026-12-17 19:01</b></span>
     </div>
     <div class="kpis"><div class="kpi "><b>19</b><span>生产线步骤</span></div><div class="kpi "><b>5</b><span>翻新线步骤</span></div><div class="kpi "><b>4</b><span>迭代线步骤</span></div><div class="kpi human"><b>7</b><span>处人工卡点</span></div><div class="kpi auto"><b>15</b><span>道机器闸门</span></div><div class="kpi "><b>29</b><span>条规则</span></div></div>
   </header>
@@ -327,6 +327,7 @@ footer code{font-size:11.5px}
 <section id="sec-2">
 <h2><span class="h2-no">2</span><span class="h2-t">生产线 SOP（step00 → 11）</span></h2>
 <div class="block" id="h-2-0-单步执行循环-每步都照此走"><h3>2.0 单步执行循环（每步都照此走）</h3>
+<div class="note">提速入口：开工前先跑 <code>py -3.11 workflow_cli\cli.py step &lt;步骤号&gt;</code>（如 <code>step 6</code> / <code>step 5A</code> / <code>step F0</code>），一次拿到<strong>本步 SOP 原文 + 提示词路径 + 必交产物 + 回退步骤</strong>，只读本步，不用整份读 SOP。</div>
 <ol class="list"><li><strong>读状态</strong>：<code>_项目状态.md</code> → 当前步骤 / 已用轮次 / 待办卡点；跨对话先跑 <code>python scripts/checkpoint.py status &lt;项目目录&gt;</code>；</li><li><strong>裁剪</strong>：只带本步输入（≤3 份），不整段回灌历史（§5.6）；</li><li><strong>套模板</strong>：读 <code>prompts/stepXX_*.md</code>，替换占位符；</li><li><strong>动手</strong>：Agent 能跑就跑（装依赖、起服务、跑脚本），不把操作转给用户；</li><li><strong>落盘</strong>：写本步必交产物；</li><li><strong>过闸</strong>：机器闸门跑脚本，红了按脚本输出修，不许"解释执行"；</li><li><strong>回写</strong>：看板 5 项 + <code>run_log add</code> → 自动步进下一步 / 卡点停人 / 循环按 §5.3。</li></ol>
 </div>
 <article class="step g-human" id="step-2-1" data-search="step00 · jd 驱动选题
