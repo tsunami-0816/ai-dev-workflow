@@ -68,6 +68,23 @@ def board(name):
     d["next"] = m.group(1).strip() if m else ""
     m = re.search(r"- 必读文件：(.+)", t)
     d["read"] = m.group(1).strip() if m else ""
+    # Q3 停滞感知：取看板里已完成步骤的最大完成日期（没有则用文件修改日期）
+    from datetime import date as _date
+    dates = []
+    for line in t.splitlines():
+        if line.strip().startswith("|"):
+            cs = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cs) >= 5 and "已完成" in cs[2]:
+                mm = re.search(r"\d{4}-\d{2}-\d{2}", cs[4])
+                if mm:
+                    dates.append(mm.group(0))
+    try:
+        last = max(dates) if dates else _date.fromtimestamp(p.stat().st_mtime).isoformat()
+        d["last"] = last
+        d["stall_days"] = (_date.today() - _date.fromisoformat(last)).days
+    except Exception:
+        d["last"] = "?"
+        d["stall_days"] = 0
     return d
 
 
@@ -127,6 +144,11 @@ def main():
     L.append("")
     L.append(f"> 自动生成 · {args.slots} 槽（{args.run} 运行 + {args.slots - args.run} 生成）· 档位 tier={tier} · 只读，不改状态")
     L.append(f"> 队列：进行中 {len(doing)} / 待开工 {len(todo)} / 已搁置 {len(shelved)} / 已完成 {len(done)}")
+    stalls = [r for r in inflight if r["b"].get("stall_days", 0) >= 3]
+    if stalls:
+        L.append("> ⏱ **停摆提醒**：" + "；".join(
+            f"`{r['name']}` 已停 {r['b']['stall_days']} 天（最后推进 {r['b'].get('last', '?')}）" for r in stalls)
+            + " —— 说「继续 <项目名>」或 `wf pause <项目名> --reason ..` 清掉")
     L.append("")
 
     L.append("## 今日槽位")
@@ -146,6 +168,9 @@ def main():
         L.append(f"### 槽 {chr(64 + i)} · 生成 · `{r['name']}`（进行中）")
         L.append(f"- 当前阶段：{b.get('stage', '-')}")
         L.append(f"- 下一步：{b.get('next', '读看板接续')}")
+        sd = b.get("stall_days", 0)
+        if sd >= 3:
+            L.append(f"- ⏱ 已停 **{sd} 天**（最后推进 {b.get('last', '?')}）")
         L.append("")
     for r in slot_gen_new:
         i += 1

@@ -113,11 +113,16 @@ def cmd_kpi(a):
     today_projects = {r[3] for r in today_rows if r[3] not in OFF_PROJECT}
     today_steps = {r[3] + "#" + r[4] for r in today_rows if r[5] in ("推进", "完成步骤")}
 
-    # 2) 单项目耗时（分钟和）
+    # 2) 单项目工时（小时）+ 自然日跨度（首条→末条，含首尾）+ 推进步数
     proj_minutes = defaultdict(float)
+    proj_dates = defaultdict(list)
+    proj_steps = defaultdict(set)
     for r in rs:
         if r[3] in OFF_PROJECT:
             continue
+        proj_dates[r[3]].append(r[0][:10])
+        if r[5] in ("推进", "完成步骤"):
+            proj_steps[r[3]].add(r[4])
         try:
             proj_minutes[r[3]] += float(r[9])
         except Exception:
@@ -139,13 +144,29 @@ def cmd_kpi(a):
     print(f"## KPI 快照（{today}）\n")
     print(f"- 今日推进项目数：**{len(today_projects)}**（{('、'.join(sorted(today_projects)) or '无')}）")
     print(f"- 今日推进步骤数：**{len(today_steps)}**")
-    print(f"- 门禁首轮通过率：**{rate:.0f}%**（{passed}/{len(first)} 个「项目×步骤×闸门」首次通过）")
-    print(f"- 单项目累计耗时（分钟）：")
-    for k, v in sorted(proj_minutes.items(), key=lambda kv: -kv[1]):
-        if k == "-":
-            continue
-        print(f"  - {k}：{v:.0f} 分钟 ≈ {v / 60:.2f} 天")
-    print(f"\n红线：单项目 >2.5 天，或首轮通过率 <60% → 降一档。")
+    print(f"- 门禁首轮通过率：**{rate:.0f}%**（样本 {len(first)} 个「项目×步骤×闸门」"
+          f"{'｜样本<10 仅供参考' if len(first) < 10 else ''}）")
+    print("- 单项目投入（口径：工时=日志耗时列之和；自然日跨度=首条日志→末条日志，含首尾）：")
+    over = []
+    for k in sorted(proj_minutes, key=lambda x: -proj_minutes[x]):
+        ds = sorted(proj_dates[k])
+        span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days + 1 if ds else 0
+        hours = proj_minutes[k] / 60
+        flag = " ⚠️超2.5天红线" if span > 2.5 else ""
+        if span > 2.5:
+            over.append(f"{k}({span}天)")
+        print(f"  - {k}：工时 {hours:.1f} 小时｜跨度 {span} 天｜涉及步骤 {len(proj_steps[k])} 个{flag}")
+    print("\n红线评估（SOP 产能规则：单项目自然日跨度 >2.5 天 或 门禁首轮通过率 <60% → 降一档）：")
+    reasons = []
+    if over:
+        reasons.append("超时：" + "、".join(over))
+    if first and len(first) >= 10 and rate < 60:
+        reasons.append(f"首轮通过率 {rate:.0f}% <60%")
+    if reasons:
+        print("- ⚠️ 触发：" + "；".join(reasons) + "。本脚本只报告，不自动改档位；"
+              "用户确认后用 `run_log.py set-tier --tier <n>` 降档。")
+    else:
+        print("- ✅ 未触发（或样本不足 10 个暂不判定通过率）。")
 
 
 def main():

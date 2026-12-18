@@ -15,9 +15,9 @@
 - **上下文隔离（硬规则）**：每轮切到某工位，只读该项目的 `_项目状态.md` + 最近 1 个产物；禁止把多个项目的代码/报错/文档同时装进上下文。
 - **卡点批处理**：所有人工卡点汇总到 `projects/_生产并行看板.md`「待你 1 分钟」，一次答完；答完前其他工位照常推进。
 - **看板不许停在旧快照（硬规则）**：`projects/_生产并行看板.md` 由 `scripts/slots.py` 只读生成，只在有人主动跑时才刷新。**任一项目收口、队列状态变化（进行中→已完成/已搁置）后，必须跑一次 `wf queue --sync`**——它回写队列并自动重建看板；`wf queue --check` 会比对看板计数与工位项目，发现旧快照直接报红（2026-11-25 修复：rn 项目走完第 8→11 步后看板仍写「第 8 步 · 全量测试」，根因就是没人重跑 slots）。
-- **完成即接**：任一工位空出，立刻从待开工里按「能解锁 JD 数」补位（`scripts/slots.py` 自动排）。
+- **完成即接**：任一工位空出，立刻从待开工里按「能解锁 JD 数」补位（`scripts/slots.py` 自动排）。**2026-12-18 #8 起为自动执行**：自动开工会话轮里跑 `scripts/autodrive.py --apply`，生成槽空出即自动 `wf init` 下一待开工项目；碰人工卡点 / 阻塞 / 缺设计书即停；「启动队列下一个」退为手动兜底。本地机器不强行加并行，扩槽只按本页「升级条件」升档（当前 tier=2）。
 - **每步留痕（硬规则）**：每推进一步，用 `py -3.11 scripts/run_log.py add` 往 `projects/_生产运行日志.md` 追加一行（时间/档位/工位/项目/步骤/产物/闸门退出码/耗时/异常）；看板每次运行用 `slots.py --archive` 归档到 `projects/_看板归档/<日期>.md`。**没有日志行的推进，视为没发生。**
-- **单项目预算 ≤5 人天**：并行提吞吐，不放开范围；超预算仍拆能力簇。
+- **单项目预算 ≤15 人天**：并行提吞吐，不放开范围；超预算仍拆能力簇。
 - **卡 24h 必上报**：任一工位「当前卡点」非「无」超过 1 天，当天日巡检列为阻塞项。
 - **搁置要有判定理由**：已搁置项目必须在「当前卡点」写明"与哪个已交付项目重复 / 零增量在哪"，否则不许挂搁置（防"假在产"）。
 
@@ -52,9 +52,9 @@
 | cpp-game-server-kit | 生产 | 现代 C++ 游戏服务器基础设施套件（epoll Reactor + 无锁日志 + Protobuf 网关 + KCP 帧同步战斗服） | `projects/_队列/cpp-game-server-kit/00_项目设计书.md` | 已完成 | 求职侧设计台：杭州游梦光年 C++游戏服务端 | - | 2026-11-11 | 无（门禁全绿） |
 | react-taro-microfrontend | 生产 | React 18+Taro4 跨端H5/小程序 + qiankun 微前端挂载Vue3子应用 | `projects/_队列/react-taro-microfrontend/00_项目设计书.md` | 已搁置 | 求职侧设计台：连帆/九凌/高帆/伯遇/垦驱 | 2026-11-11 | - | 见看板搁置说明 |
 | tauri-rust-ai-task-desktop | 生产 | Tauri 2 + Rust 桌面 AI 任务工作台（ownership/Tokio异步/thiserror错误处理/rusqlite建模/AI任务状态机与异常恢复） | `projects/_队列/tauri-rust-ai-task-desktop/00_项目设计书.md` | 待开工 | 求职侧设计台：镜跃网络桌面开发(Tauri/Rust) | - | - | 无 |
-| pytorch-inference-service | 生产 | PyTorch微调BERT中文文本分类 + ONNX导出 + FastAPI推理服务 | `projects/_队列/pytorch-inference-service/00_项目设计书.md` | 待开工 | 求职侧设计台：宇佐智能/绍兴猫草 | - | - | 无 |
-| web3-dapp-voting | 生产 | Solidity ERC20+投票合约 + Hardhat本地链 + React+MetaMask DApp | `projects/_队列/web3-dapp-voting/00_项目设计书.md` | 待开工 | 求职侧设计台：坤汇高新Web3 | - | - | 无 |
-| sd-image-workflow | 生产 | Stable Diffusion WebUI+ComfyUI+ControlNet 批量电商图生成工作流 | `projects/_队列/sd-image-workflow/00_项目设计书.md` | 待开工 | 求职侧设计台：思元环保/丰度科技 | - | - | 无 |
+| pytorch-inference-service | 生产 | PyTorch微调BERT中文文本分类 + ONNX导出 + FastAPI推理服务 | `projects/_队列/pytorch-inference-service/00_项目设计书.md` | 已搁置 | 求职侧设计台：宇佐智能/绍兴猫草 | - | - | 2026-12-18 清理：旧标准设计书（3.8KB，缺 must-have 覆盖/撞车检查/闸门记录），来源岗位（宇佐智能/绍兴猫草）已非当前主线；重启需重跑 step00 |
+| web3-dapp-voting | 生产 | Solidity ERC20+投票合约 + Hardhat本地链 + React+MetaMask DApp | `projects/_队列/web3-dapp-voting/00_项目设计书.md` | 已搁置 | 求职侧设计台：坤汇高新Web3 | - | - | 2026-12-18 清理：旧标准设计书（3.3KB，缺 must-have 覆盖/撞车检查/闸门记录），来源岗位（坤汇高新 Web3）已非当前主线；重启需重跑 step00 |
+| sd-image-workflow | 生产 | Stable Diffusion WebUI+ComfyUI+ControlNet 批量电商图生成工作流 | `projects/_队列/sd-image-workflow/00_项目设计书.md` | 已搁置 | 求职侧设计台：思元环保/丰度科技 | - | - | 2026-12-18 清理：旧标准设计书（3.4KB，缺 must-have 覆盖/撞车检查/闸门记录），来源岗位（思元环保/丰度科技）已非当前主线，且 4GB 显存跑 SD+ControlNet 环境风险高；重启需重跑 step00 |
 | game-npc-dialog-agent | 生产 | 游戏智能 NPC 对话 Agent（LangGraph 多轮人设记忆 + Qdrant 游戏知识库 RAG + function calling 道具/技能/任务查询 + 对话质量回归评测） | `projects/_队列/game-npc-dialog-agent/00_项目设计书.md` | 待开工 | 求职侧设计台：网龙网络 AI研究员-游戏（技术类加分缺口，优先级排在 must_have 硬缺口之后） | - | - | 无 |
 | dev-metrics-dashboard | 生产 | 研发效能度量看板（工作流自用：解析项目产物→SQLite 聚合→FastAPI+ECharts 看板；简历材料附带，按诚实边界写） | `projects/_队列/dev-metrics-dashboard/00_项目设计书.md` | 已完成 | 无来源 JD（改进建议 #115，2026-11-11 卡点1 拍板：自用工具立项） | 2026-11-11 | 2026-11-12 | 无（门禁全绿） |
 | uniapp-miniapp-release-loop | 生产 | uni-app（Vue3+TS）一套代码出 H5 + 微信小程序，真机体验版→提审→发布→回滚闭环（Spring Boot + MySQL/Redis/RabbitMQ 后端，Node.js 云函数代理） | `projects/_队列/uniapp-miniapp-release-loop/00_项目设计书.md` | 已完成 | 求职侧设计台：G9（伯遇/星光兔/灰豚/高帆/云联慧算/雄伟） | 2026-11-18 | 2026-11-26 | 无（门禁全绿） |

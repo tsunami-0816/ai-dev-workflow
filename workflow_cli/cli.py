@@ -811,6 +811,23 @@ def cmd_init(args):
     text = board.read_text(encoding="utf-8")
     text = text.replace("项目名：<项目名>", f"项目名：{args.name}")
     text = text.replace("创建日期：<YYYY-MM-DD>", f"创建日期：{datetime.date.today().isoformat()}")
+    # Q6：按路线裁掉用不到的 F*/I* 死行（模板本身保留全部行供 wf steps --check 校验）
+    route = (getattr(args, "route", None) or "生产").strip()
+    route_label = {"production": "生产", "生产": "生产", "refurb": "翻新", "翻新": "翻新",
+                   "iterate": "迭代", "迭代": "迭代"}.get(route, route)
+    kept = []
+    for line in text.splitlines():
+        m = re.match(r"\|\s*([FI]\d+)\s*\|", line)
+        if m:
+            sid = m.group(1)
+            if sid.startswith("F") and route_label != "翻新":
+                continue
+            if sid.startswith("I") and route_label != "迭代":
+                continue
+        kept.append(line)
+    text = "\n".join(kept) + "\n"
+    if route_label != "生产":
+        text = re.sub(r"\*\*路线\*\*：.*", f"**路线**：{route_label}", text, count=1)
     board.write_text(text, encoding="utf-8")
 
     print(f"✅ 项目已创建：{dst}")
@@ -948,6 +965,237 @@ def cmd_step(args):
         print(f"\n（SOP 未找到 step {sid} 小节，请查 WORKFLOW_SOP.md §2/§3/§4）")
 
 
+def _stages(root: Path) -> list:
+    return _load_config(root).get("stages") or []
+
+
+def cmd_stages(_args):
+    root = find_root()
+    stages = _stages(root)
+    if not stages:
+        print("❌ steps.yaml 未登记 stages（16 阶段映射）")
+        sys.exit(1)
+    print("人按 16 阶段推进，机器按 31 子步校验：\n")
+    for st in stages:
+        print(f"  {int(st['id']):>2}. {st['name']:<16} ← 子步 {' + '.join(str(x) for x in st.get('steps', []))}")
+    print(f"\n共 {len(stages)} 个阶段 · 单阶段详情：wf stage <编号>")
+
+
+def cmd_stage(args):
+    root = find_root()
+    stages = _stages(root)
+    for st in stages:
+        if str(st["id"]) == str(args.id):
+            print(f"【阶段 {st['id']} · {st['name']}】子步：{' + '.join(str(x) for x in st.get('steps', []))}")
+            for sid in st.get("steps", []):
+                print(f"\n--- 子步 {sid} ---")
+                cmd_step(argparse.Namespace(id=str(sid)))
+            return
+    print(f"❌ 未找到阶段 {args.id}（wf stages 查看全部）")
+    sys.exit(1)
+
+
+def _gate_reg_path(pdir: Path) -> Path:
+    return pdir / "_闸门登记.json"
+
+
+def _gate_load(pdir: Path) -> dict:
+    p = _gate_reg_path(pdir)
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _append_run_log(root: Path, project: str, step: str, action: str, product: str = "-",
+                    gate: str = "-", exit_code: str = "-", minutes: str = "-",
+                    result: str = "通过", note: str = "-"):
+    """按 12 列固定格式追加 projects/_生产运行日志.md（与 scripts/run_log.py 同口径）。"""
+    log = root / "projects" / "_生产运行日志.md"
+    header = ("# 生产运行日志\n\n> 每推进一步追加一行；**没有日志行的推进视为没发生**（`WORKFLOW_项目队列.md` 产能规则）。\n"
+              "> 表头固定 12 列，追加写、不改旧行；要纠正错误就新写一行并在「备注」里写\"更正第 N 行\"。\n"
+              "> 档位：1=串行 1｜2=双工位（1 运行+1 生成）｜3=三工位（1 运行+2 生成）\n\n"
+              "| 时间 | 档位 | 工位 | 项目 | 步骤 | 动作 | 产物 | 闸门 | 退出码 | 耗时(分) | 结果 | 备注 |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+    if not log.exists():
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(header, encoding="utf-8")
+    tier = "1"
+    for line in log.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if s.startswith("|"):
+            cs = [c.strip() for c in s.strip("|").split("|")]
+            if len(cs) >= 2 and cs[1] in ("1", "2", "3"):
+                tier = cs[1]
+    cells = [datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), tier, "B", project, str(step), action,
+             (product or "-").replace("|", "／"), (gate or "-").replace("|", "／"), str(exit_code),
+             str(minutes if minutes is not None else "-"), result,
+             (note or "-").replace("|", "／").replace("\n", " ")]
+    with log.open("a", encoding="utf-8") as f:
+        f.write("| " + " | ".join(cells) + " |\n")
+
+
+def cmd_gate(args):
+    root = find_root()
+    pdir = project_dir(root, args.name)
+    gates = _load_config(root).get("gates") or {}
+    sid = str(args.step)
+    if sid not in gates:
+        print(f"⚠️ steps.yaml 未登记步骤 {sid} 的机器闸门；仍登记结果，但 wf done 不会把它当闸门步骤")
+    reg = _gate_load(pdir)
+    reg[sid] = {"result": args.result, "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "note": (args.note or "").replace("\n", " ")}
+    _gate_reg_path(pdir).write_text(json.dumps(reg, ensure_ascii=False, indent=2), encoding="utf-8")
+    label = str(gates.get(sid, sid))
+    icon = "✅" if args.result == "pass" else "🔴"
+    print(f"{icon} 闸门登记：{args.name} 第 {sid} 步 = {args.result}（{label}）")
+    _append_run_log(root, args.name, sid, "闸门", "-", label, "0" if args.result == "pass" else "1",
+                    result="通过" if args.result == "pass" else "报红", note=args.note or "-")
+    if args.result != "pass":
+        # Q12：闸门报红当场自动写失败日志，避免漏记
+        try:
+            cmd = [sys.executable, str(root / "scripts" / "log_failure.py"), str(pdir),
+                   "--step", sid, "--category", "真实运行报错",
+                   "--desc", (args.note or f"机器闸门 {sid} 报红")[:120],
+                   "--root-cause", "逻辑错误", "--impact-file", "-", "--repro", f"wf gate {args.name} --step {sid}"]
+            subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace")
+            print("   └ 已自动追加到项目 _失败日志.md（修完用 --result pass 重登记）")
+        except Exception as e:
+            print(f"   └ 自动写失败日志失败（请手动 wf log）：{e}")
+        sys.exit(1)
+
+
+def _allowed_step_ids(text: str, ids: list) -> list:
+    """按看板「路线」决定启用哪些步骤行：生产=剔除 F*/I*；翻新=F* + 生产；迭代=I* + 生产。"""
+    m = re.search(r"\*\*路线\*\*：\s*(.+)", text)
+    route = (m.group(1) if m else "生产")
+    out = []
+    for sid in ids:
+        if sid.startswith("F") and "翻新" not in route:
+            continue
+        if sid.startswith("I") and "迭代" not in route:
+            continue
+        out.append(sid)
+    return out
+
+
+def cmd_done(args):
+    """Q7：一键收口——回写看板步骤行（状态/产物/完成时间/备注）+ 推进当前阶段 + 追加运行日志。"""
+    root = find_root()
+    pdir = project_dir(root, args.name)
+    board = pdir / "_项目状态.md"
+    if not board.exists():
+        print(f"❌ 看板不存在：{board}")
+        sys.exit(1)
+    text = board.read_text(encoding="utf-8")
+    sid = str(args.step)
+    gates = _load_config(root).get("gates") or {}
+    gate_note = "-"
+    if sid in gates and not args.force:
+        reg = _gate_load(pdir)
+        if reg.get(sid, {}).get("result") != "pass":
+            print(f"🔴 第 {sid} 步有机器闸门（{gates[sid]}），尚未 wf gate {args.name} --step {sid} --result pass。")
+            print("   先跑闸门脚本并登记结果；确需跳过加 --force（会在运行日志备注记「未过闸」）。")
+            sys.exit(1)
+        gate_note = str(gates[sid])
+    elif sid in gates and args.force:
+        gate_note = f"{gates[sid]}（--force 未登记 pass）"
+
+    lines = text.splitlines()
+    sec_start, sec_end = None, None
+    for i, l in enumerate(lines):
+        if l.startswith("## 步骤进度"):
+            sec_start = i
+        elif sec_start is not None and l.startswith("## ") and i > sec_start:
+            sec_end = i
+            break
+    if sec_start is None:
+        print("❌ 看板找不到「## 步骤进度」章节")
+        sys.exit(1)
+    if sec_end is None:
+        sec_end = len(lines)
+    ids, name_map = [], {}
+    row_idx = {}
+    for i in range(sec_start, sec_end):
+        l = lines[i].strip()
+        if not l.startswith("|"):
+            continue
+        cells = [c.strip() for c in l.split("|")[1:-1]]
+        if len(cells) < 6 or cells[0] in ("步骤", "---") or set(cells[0]) <= set("-: "):
+            continue
+        ids.append(cells[0])
+        name_map[cells[0]] = cells[1]
+        row_idx[cells[0]] = i
+    if sid not in row_idx:
+        print(f"❌ 看板步骤表里没有步骤 {sid} 的行（当前行：{'、'.join(ids)}）")
+        sys.exit(1)
+    i = row_idx[sid]
+    cells = [c.strip() for c in lines[i].strip().split("|")[1:-1]]
+    while len(cells) < 6:
+        cells.append("")
+    today = datetime.date.today().isoformat()
+    product = args.product if args.product else cells[3]
+    note = cells[5]
+    if args.note:
+        note = (note + "；" + args.note) if note else args.note
+    cells[2], cells[3], cells[4], cells[5] = "已完成", product, today, note
+    lines[i] = "| " + " | ".join(cells) + " |"
+    new_text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+
+    allowed = _allowed_step_ids(new_text, ids)
+    nxt = None
+    for s in allowed:
+        c = [x.strip() for x in new_text.splitlines()[row_idx[s]].strip().split("|")[1:-1]]
+        if len(c) > 2 and c[2] != "已完成":
+            nxt = s
+            break
+    if nxt:
+        stage = f"第 {nxt} 步 · {name_map[nxt]}（未开始）" if re.fullmatch(r"\d+(?:\.\d+)?[AB]?", nxt) \
+            else f"{nxt} · {name_map[nxt]}（未开始）"
+        new_text = re.sub(r"(- 当前阶段：\*\*).*?(\*\*)", lambda m: m.group(1) + stage + m.group(2), new_text, count=1)
+        if "已搁置" in new_text.split("总体状态：")[1].split("\n")[0]:
+            new_text = re.sub(r"(- 总体状态：).*", r"\1进行中", new_text, count=1)
+    else:
+        new_text = re.sub(r"(- 当前阶段：\*\*).*?(\*\*)", r"\1项目已交付（已闭环）\2", new_text, count=1)
+        new_text = re.sub(r"(- 总体状态：).*", r"\1已交付", new_text, count=1)
+    board.write_text(new_text, encoding="utf-8")
+    _append_run_log(root, args.name, sid, "完成步骤" if not args.force else "完成步骤（未过闸 --force）",
+                    product or "-", gate_note, "0", args.minutes if args.minutes is not None else "-",
+                    "已完成", args.note or "-")
+    print(f"✅ {args.name} 第 {sid} 步已收口：看板已回写 + 运行日志已追加")
+    print(f"   下一步：{('第 ' + nxt + ' 步 · ' + name_map[nxt]) if nxt else '项目已交付（已闭环）'}")
+
+
+def cmd_pause(args):
+    root = find_root()
+    pdir = project_dir(root, args.name)
+    board = pdir / "_项目状态.md"
+    text = board.read_text(encoding="utf-8")
+    text = re.sub(r"(- 总体状态：).*", r"\1已搁置", text, count=1)
+    block = re.search(r"(## 当前卡点（需要用户做什么）\s*\n(?:>.*\n)*\s*\n?)(.*?)(?=\n## |\Z)", text, re.S)
+    body = f"- 已暂停：{args.reason or '未写原因'}（恢复：wf resume {args.name}）"
+    if block:
+        text = text[:block.start(2)] + body + "\n" + text[block.end(2):]
+    board.write_text(text, encoding="utf-8")
+    _append_run_log(root, args.name, "-", "暂停", "-", "-", "-", "-", "暂停", args.reason or "-")
+    print(f"⏸ {args.name} 已标「已搁置」；跑 wf queue --sync 同步队列")
+
+
+def cmd_resume(args):
+    root = find_root()
+    pdir = project_dir(root, args.name)
+    board = pdir / "_项目状态.md"
+    text = board.read_text(encoding="utf-8")
+    text = re.sub(r"(- 总体状态：).*", r"\1进行中", text, count=1)
+    text = re.sub(r"(## 当前卡点（需要用户做什么）\s*\n(?:>.*\n)*\s*\n?).*?(?=\n## |\Z)",
+                  lambda m: m.group(1) + "- 无\n", text, flags=re.S)
+    board.write_text(text, encoding="utf-8")
+    _append_run_log(root, args.name, "-", "恢复", "-", "-", "-", "-", "通过", args.note or "-")
+    print(f"▶️ {args.name} 已恢复「进行中」；跑 wf queue --sync 同步队列")
+
+
 def cmd_advance(args):
     root = find_root()
     board = project_dir(root, args.name) / "_项目状态.md"
@@ -1015,6 +1263,59 @@ def cmd_doctor(args):
     top = "、".join(f"{k}×{v}" for k, v in sorted(cause.items(), key=lambda kv: -kv[1])[:3])
     rows.append(("失败日志审计", True, f"{len(logs)} 份项目日志 / 共 {total} 条返工"
                                       + (f"；根因 Top3：{top}" if top else "")))
+
+    # Q3 停滞感知 + Q4 留痕检查（信息项：黄灯提示，不破全绿）
+    try:
+        _path, _lines, qrows = _queue_rows(root)
+        log_file = root / "projects" / "_生产运行日志.md"
+        log_text = log_file.read_text(encoding="utf-8", errors="ignore") if log_file.exists() else ""
+        log_dates = re.findall(r"^\|\s*(\d{4}-\d{2}-\d{2})", log_text, re.M)
+        log_last = max(log_dates) if log_dates else ""
+        today = datetime.date.today()
+        active = [(c[0].strip().strip("`"), c[4].strip()) for _, c in qrows if c[4].strip().startswith("进行中")]
+        stale, gaps = [], []
+        for nm, _st in active:
+            bd = root / "projects" / nm / "_项目状态.md"
+            if not bd.exists():
+                continue
+            bt = bd.read_text(encoding="utf-8", errors="ignore")
+            done_dates = []
+            for l in bt.splitlines():
+                if l.strip().startswith("|"):
+                    cs = [x.strip() for x in l.strip().strip("|").split("|")]
+                    if len(cs) >= 5 and "已完成" in cs[2]:
+                        d = re.search(r"\d{4}-\d{2}-\d{2}", cs[4])
+                        if d:
+                            done_dates.append(d.group(0))
+            last = max(done_dates) if done_dates else datetime.date.fromtimestamp(bd.stat().st_mtime).isoformat()
+            days = (today - datetime.date.fromisoformat(last)).days
+            if days >= 3:
+                stale.append(f"{nm} 已停 {days} 天（最后推进 {last}）")
+            if last > (log_last or ""):
+                gaps.append(f"{nm} 看板推进到 {last}，运行日志最新只到 {log_last or '无'}")
+        rows.append(("停滞感知", True, ("⚠️ " + "；".join(stale)) if stale else
+                     ("进行中项目均在 3 天内有推进" if active else "无进行中项目")))
+        rows.append(("运行日志留痕", not gaps,
+                     "有推进无日志行：" + "；".join(gaps) if gaps else f"运行日志最新 {log_last or '无'}（无缺失）"))
+    except Exception as e:
+        rows.append(("停滞感知", True, f"跳过（{e}）"))
+
+    # Q19 文档口径单源校验：README 里的步骤数 / 脚本数必须与实况一致
+    try:
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        actual_steps = len(_load_steps(root)) + len(_design_module(root))
+        actual_scripts = len(list((root / "scripts").glob("*.py")))
+        m_s = re.search(r"(\d+)\s*个步骤 id", readme)
+        m_c = re.search(r"(\d+)\s*个脚本", readme)
+        bad = []
+        if m_s and int(m_s.group(1)) != actual_steps:
+            bad.append(f"README 写 {m_s.group(1)} 个步骤 ≠ 实际 {actual_steps}")
+        if m_c and int(m_c.group(1)) != actual_scripts:
+            bad.append(f"README 写 {m_c.group(1)} 个脚本 ≠ 实际 {actual_scripts}")
+        rows.append(("文档数字口径", not bad, "；".join(bad) if bad else
+                     f"步骤 {actual_steps} / 脚本 {actual_scripts} 与 README 一致"))
+    except Exception as e:
+        rows.append(("文档数字口径", True, f"跳过（{e}）"))
 
     print("🩺 workflow doctor")
     reds = 0
@@ -1582,7 +1883,41 @@ def main():
     p.add_argument("name")
     p.add_argument("--desc", default="")
     p.add_argument("--desc-file", default="")
+    p.add_argument("--route", default="生产", help="路线：生产（默认）/ 翻新 / 迭代；决定看板保留哪些 F*/I* 行")
     p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("stages", help="16 个可感知阶段（阶段↔子步映射见 steps.yaml）")
+    p.set_defaults(fn=cmd_stages)
+
+    p = sub.add_parser("stage", help="单阶段卡：该阶段下每个子步的单步卡")
+    p.add_argument("id", help="阶段编号 1~16")
+    p.set_defaults(fn=cmd_stage)
+
+    p = sub.add_parser("done", help="一键收口：回写看板步骤行 + 推进当前阶段 + 追加运行日志")
+    p.add_argument("name")
+    p.add_argument("--step", required=True, help="完成的步骤 id，如 1 / 5A / 8.5")
+    p.add_argument("--product", default="", help="产物路径（不填保留看板原值）")
+    p.add_argument("--note", default="", help="备注")
+    p.add_argument("--minutes", type=float, default=None, help="本步耗时（分钟），写入运行日志")
+    p.add_argument("--force", action="store_true", help="跳过「闸门须先 pass」检查（会在日志备注记未过闸）")
+    p.set_defaults(fn=cmd_done)
+
+    p = sub.add_parser("gate", help="登记机器闸门结果（pass/fail；fail 自动写失败日志）")
+    p.add_argument("name")
+    p.add_argument("--step", required=True)
+    p.add_argument("--result", required=True, choices=["pass", "fail"])
+    p.add_argument("--note", default="")
+    p.set_defaults(fn=cmd_gate)
+
+    p = sub.add_parser("pause", help="暂停项目：看板标「已搁置」+ 写暂停原因 + 运行日志")
+    p.add_argument("name")
+    p.add_argument("--reason", default="")
+    p.set_defaults(fn=cmd_pause)
+
+    p = sub.add_parser("resume", help="恢复项目：看板回到「进行中」+ 清卡点 + 运行日志")
+    p.add_argument("name")
+    p.add_argument("--note", default="")
+    p.set_defaults(fn=cmd_resume)
 
     p = sub.add_parser("list", help="列出所有项目")
     p.set_defaults(fn=cmd_list)
