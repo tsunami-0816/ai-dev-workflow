@@ -1093,6 +1093,12 @@ def cmd_done(args):
     sid = str(args.step)
     gates = _load_config(root).get("gates") or {}
     gate_note = "-"
+    if sid == "5.5" and not args.force:
+        ok_iso, msg_iso = _check_review_isolation(pdir)
+        if not ok_iso:
+            print(f"🔴 5.5 独立评审隔离校验未过：{msg_iso}")
+            print("   先跑 `wf review-pack %s`，另起新对话/sub-agent 出报告；或 --force 强制收口。" % args.name)
+            sys.exit(1)
     if sid in gates and not args.force:
         reg = _gate_load(pdir)
         if reg.get(sid, {}).get("result") != "pass":
@@ -1194,6 +1200,101 @@ def cmd_resume(args):
     board.write_text(text, encoding="utf-8")
     _append_run_log(root, args.name, "-", "恢复", "-", "-", "-", "-", "通过", args.note or "-")
     print(f"▶️ {args.name} 已恢复「进行中」；跑 wf queue --sync 同步队列")
+
+
+def cmd_review_pack(args):
+    """Q18：生成 5.5 独立评审输入包——把 reviewer 需要的最小文件集固化到一份文档，
+    强制「另起上下文只读本包」的隔离边界。"""
+    root = find_root()
+    pdir = project_dir(root, args.name)
+    out_dir = pdir / "05.5_代码Review"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / "评审输入包.md"
+    exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".java", ".go", ".rs", ".sql", ".yml", ".yaml", ".json"}
+    skip_dirs = {"node_modules", ".venv", "venv", "dist", "build", "__pycache__", ".git", "target", "coverage"}
+    rows = []
+    code_dir = pdir / "05_代码"
+    if code_dir.exists():
+        for f in sorted(code_dir.rglob("*")):
+            if not f.is_file() or f.suffix.lower() not in exts:
+                continue
+            if any(part in skip_dirs for part in f.parts):
+                continue
+            try:
+                n = sum(1 for _ in f.open(encoding="utf-8", errors="ignore"))
+            except Exception:
+                n = 0
+            rows.append((str(f.relative_to(pdir)).replace("\\", "/"), n, f.stat().st_size))
+
+    def pick_lines(path: Path, pat: str, limit: int = 40):
+        if not path.exists():
+            return []
+        outl = []
+        for l in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if re.search(pat, l):
+                outl.append(l.strip()[:160])
+            if len(outl) >= limit:
+                break
+        return outl
+
+    risk = pick_lines(pdir / "04_任务拆解与开发规范.md", r"风险|关键|🔴|高危")
+    p0rows = pick_lines(pdir / "_设计实施映射表.md", r"\bP0\b|✅")
+    L = []
+    L.append(f"# 第 5.5 步 独立代码 Review 输入包 · {args.name}")
+    L.append("")
+    L.append("> ⚠️ **隔离声明（使用前必读）**：本包由实施者 5A/5B 之外的流程生成，reviewer **必须在全新对话 / 独立 sub-agent** 中执行，")
+    L.append("> 只读本包列出的文件与下方清单；**不得读取 5A/5B 的对话历史，不得把实施者的「已完成/已验证/✅」当证据**。")
+    L.append("> 报告落盘到 `05.5_代码Review/代码Review报告.md`，其中「reviewer 上下文」一行必须写 `新对话` 或 `sub-agent`（`wf done --step 5.5` 会校验）。")
+    L.append("")
+    L.append(f"- 生成时间：{datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    L.append("- 评审模板：`prompts/step05_5_代码独立review.md`（只审不改；唯一允许写操作=改映射表状态与证据列）")
+    L.append("- 必交报告：`05.5_代码Review/代码Review报告.md`")
+    L.append("- 前置结构检查：`python scripts/design_impl_check.py projects/%s --stage 4`" % args.name)
+    L.append("")
+    L.append("## 一、评审输入范围（只读这些）")
+    L.append("")
+    L.append("| 文件 | 行数 | 字节 |")
+    L.append("|---|---|---|")
+    for rel, n, sz in rows:
+        L.append(f"| `{rel}` | {n} | {sz} |")
+    if not rows:
+        L.append("| （05_代码/ 下暂无代码文件） | 0 | 0 |")
+    L.append("")
+    L.append("上游依据：`04_任务拆解与开发规范.md`、`02_架构设计/`、`06.5_契约/openapi.json`（若有）")
+    L.append("")
+    L.append("## 二、高风险/关键变更行（来自 04 任务拆解，命中须走 G5）")
+    L.append("")
+    L += [f"- {x}" for x in risk] or ["- （未提取到风险行，请 reviewer 手动读 04 的「风险级别」列）"]
+    L.append("")
+    L.append("## 三、映射表 P0 / ✅ 行（逐行核实是否名副其实）")
+    L.append("")
+    L += [f"- {x}" for x in p0rows] or ["- （_设计实施映射表.md 缺失或无 P0/✅ 行）"]
+    L.append("")
+    L.append("## 四、交付自检（报告必须逐项回答）")
+    L.append("")
+    for x in ("reviewer 上下文 = 新对话 / sub-agent（声明未参与 5A/5B 编写）",
+              "三层审查（需求正确性 / 系统一致性 / 回归）各有文件:行号或可复现命令",
+              "映射表 P0 行抽查结果 + 降级行（逐行列）",
+              "测试有效性（G6）：断言是否打真实业务字段/状态，假绿用例列出台账",
+              "风险变更确认清单（命中关键/高项时）含 approved_commit"):
+        L.append(f"- [ ] {x}")
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"✅ 已生成独立评审输入包：{out}")
+    print(f"   代码文件 {len(rows)} 个 / 风险行 {len(risk)} 条 / 映射行 {len(p0rows)} 条")
+    print("   下一步：另开新对话或独立 sub-agent，只读此包 + prompts/step05_5_代码独立review.md")
+
+
+def _check_review_isolation(pdir: Path):
+    """Q18：5.5 收口前校验评审报告声明的 reviewer 上下文是独立的。返回 (ok, msg)。"""
+    rep = pdir / "05.5_代码Review" / "代码Review报告.md"
+    if not rep.exists():
+        return False, "缺少 05.5_代码Review/代码Review报告.md"
+    text = rep.read_text(encoding="utf-8", errors="ignore")
+    if not re.search(r"reviewer\s*上下文[:：]?\s*(新对话|新会话|独立上下文|sub-agent)", text):
+        return False, "报告未声明 reviewer 上下文为 新对话 / sub-agent（独立评审隔离）"
+    if re.search(r"reviewer\s*上下文[:：]?\s*(原上下文|同一上下文|自审)", text):
+        return False, "报告声明为原上下文/自审 —— 5.5 作废，必须另起 reviewer 重审"
+    return True, "ok"
 
 
 def cmd_advance(args):
@@ -1316,6 +1417,28 @@ def cmd_doctor(args):
                      f"步骤 {actual_steps} / 脚本 {actual_scripts} 与 README 一致"))
     except Exception as e:
         rows.append(("文档数字口径", True, f"跳过（{e}）"))
+
+    # Q17 选题命中台账 + Q21 一页流程地图
+    try:
+        led = root / "WORKFLOW_选题命中台账.md"
+        mapf = root / "WORKFLOW_一页流程地图.md"
+        miss_led = []
+        need = [d.name for d in (root / "projects").iterdir()
+                if d.is_dir() and not d.name.startswith("_")
+                and ((d / "10_交付" / "简历项目描述.md").exists() or (d / "10_交付" / "面试问答库.md").exists())]
+        lt = led.read_text(encoding="utf-8", errors="ignore") if led.exists() else ""
+        if not led.exists():
+            miss_led.append("缺 WORKFLOW_选题命中台账.md（跑 scripts/hit_ledger.py sync）")
+        else:
+            for nm in need:
+                if f"| {nm} |" not in lt:
+                    miss_led.append(nm)
+        ok_led = not miss_led
+        extra = "" if mapf.exists() else "；缺 WORKFLOW_一页流程地图.md"
+        rows.append(("选题命中台账", ok_led,
+                     ("未覆盖项目：" + "、".join(miss_led) if miss_led else f"已覆盖 {len(need)} 个有简历/问答库的项目") + extra))
+    except Exception as e:
+        rows.append(("选题命中台账", True, f"跳过（{e}）"))
 
     print("🩺 workflow doctor")
     reds = 0
@@ -1885,6 +2008,10 @@ def main():
     p.add_argument("--desc-file", default="")
     p.add_argument("--route", default="生产", help="路线：生产（默认）/ 翻新 / 迭代；决定看板保留哪些 F*/I* 行")
     p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("review-pack", help="生成 5.5 独立评审输入包（隔离边界 + 文件清单 + 风险/P0 行）")
+    p.add_argument("name")
+    p.set_defaults(fn=cmd_review_pack)
 
     p = sub.add_parser("stages", help="16 个可感知阶段（阶段↔子步映射见 steps.yaml）")
     p.set_defaults(fn=cmd_stages)

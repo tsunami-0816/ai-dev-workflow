@@ -32,6 +32,8 @@
 
 | 24 | 2026-12-18 | `WORKFLOW_SOP.md`、`workflow/steps.yaml`、`workflow_cli/cli.py`、`scripts/run_log.py`、`scripts/slots.py`、`README.md`、`WORKFLOW_工作流主控.md`、`WORKFLOW_卡点协议.md`、`WORKFLOW_规则库.md`、`WORKFLOW_项目队列.md`、`projects/_TEMPLATE_新项目/_项目状态.md`、4 个规则载体 | 规则+工具 | 六维优化落地 v1.4：人工卡点 7→3 必停 + 默认放行表；强制换对话 7→2 硬节点；16 阶段映射（`wf stages`/`wf stage`）；`wf done` 一键收口（回写看板+推进阶段+运行日志）；`wf gate` 闸门登记（fail 自动写失败日志）；`wf pause/resume`；`wf init --route` 裁 F/I 行；doctor 增停滞感知/运行日志留痕/文档数字口径三检；slots 首屏停摆提醒；`run_log kpi` 改工时小时+自然日跨度+样本量+红线评估；队列预算 5→15 人天；README 29→31 步骤/26→27 脚本/卡点与换对话口径 | 2026-12-18 六维自查 Q1–Q21；用户确认卡点越少越好、21 项全做、停摆很久 | 回滚：`git checkout -- worktree`；删除 `cmd_stages/cmd_stage/cmd_done/cmd_gate/cmd_pause/cmd_resume` 与 steps.yaml `stages:`/`gates:` 段；卡点 7 处旧表见本条 commit 前版本 |
 
+| 25 | 2026-12-18 | `WORKFLOW_SOP.md`、`WORKFLOW_一页流程地图.md`（新建）、`WORKFLOW_选题命中台账.md`（新建）、`scripts/hit_ledger.py`（新建）、`scripts/tests/test_main_chain_dryrun.py`（新建）、`workflow_cli/cli.py`、`README.md` | 新增+精简 | Q17 选题命中台账（13 个项目：简历/问答库自动扫描 + `hit_ledger.py log` 记投递/面试/offer）；Q18 独立评审隔离（`wf review-pack` 生成隔离输入包；`wf done --step 5.5` 校验报告声明 reviewer=新对话/sub-agent）；Q20 主链干跑测试（19 步 wf init→gate→done 到已交付 + review-pack 测试）；Q21 SOP 瘦身（§8/§9/§10 迁 `docs/archive/SOP_审计与迁移_20261209.md`，新增一页流程地图；doctor 增加命中台账/流程地图校验） | 2026-12-18 六维优化下一波（用户确认执行） | 回滚：删除新建文件与 cli 中 cmd_review_pack/_check_review_isolation 及对应 parser；SOP §8-10 原文见归档文件 |
+
 ## 规则类改动怎么自查
 
 1. `py -3.11 workflow_cli\cli.py steps --check` → 步骤/规则/门禁产物一致

@@ -200,15 +200,15 @@ footer code{font-size:11.5px}
   <div class="brand">
     <b>SOP · 工作流</b>
     <span>从 0 到 1 项目自动流水线</span>
-    <div class="ver"><i></i>v1.3 · 源指纹 d6deb0ca</div>
+    <div class="ver"><i></i>v1.3 · 源指纹 aab7453c</div>
   </div>
   <div class="searchbox">
     <input id="q" type="search" placeholder="搜步骤 / 卡点 / 规则…（按 / 聚焦）" autocomplete="off">
   </div>
-  <nav class="nav" id="nav"><a href="#sec-0" class="nav-i">0　这份文件怎么用</a><a href="#sec-1" class="nav-i">1　全局模型</a><a href="#sec-2" class="nav-i">2　生产线 SOP（step00 → 11）</a><a href="#sec-3" class="nav-i">3　翻新线 SOP（F0–F4）</a><a href="#sec-4" class="nav-i">4　迭代线 SOP（I0–I3）</a><a href="#sec-5" class="nav-i">5　横切协议</a><a href="#sec-6" class="nav-i">6　规则索引（正文已并入上文，此处只留 id / 一句话 / 落点）</a><a href="#sec-7" class="nav-i">7　口令表（唯一版本）</a><a href="#sec-8" class="nav-i">8　本次审计结论（为什么会有隐患）</a><a href="#sec-9" class="nav-i">9　迁移计划（P0–P4 已执行完毕，2026-12-09）</a><a href="#sec-10" class="nav-i">10　变更记录</a></nav>
+  <nav class="nav" id="nav"><a href="#sec-0" class="nav-i">0　这份文件怎么用</a><a href="#sec-1" class="nav-i">1　全局模型</a><a href="#sec-2" class="nav-i">2　生产线 SOP（step00 → 11）</a><a href="#sec-3" class="nav-i">3　翻新线 SOP（F0–F4）</a><a href="#sec-4" class="nav-i">4　迭代线 SOP（I0–I3）</a><a href="#sec-5" class="nav-i">5　横切协议</a><a href="#sec-6" class="nav-i">6　规则索引（正文已并入上文，此处只留 id / 一句话 / 落点）</a><a href="#sec-7" class="nav-i">7　口令表（唯一版本）</a><a href="#sec-8" class="nav-i">8　历史档案（已迁出，2026-12-18 v1.5）</a></nav>
   <div class="rail-foot">
     本页由 <code>scripts/sop_view.py</code> 从 <code>WORKFLOW_SOP.md</code> 生成<br>
-    生成于 2026-12-18 17:15
+    生成于 2026-12-18 17:43
   </div>
 </aside>
 
@@ -224,8 +224,8 @@ footer code{font-size:11.5px}
     <p>每一步做什么、交什么、谁说了算。人工卡点只有橙色的那几处，其余全部由脚本判绿就往下走。</p>
     <div class="meta">
       <span>版本 <b>v1.3</b></span>
-      <span>源文件指纹 <b>d6deb0ca</b></span>
-      <span>生成 <b>2026-12-18 17:15</b></span>
+      <span>源文件指纹 <b>aab7453c</b></span>
+      <span>生成 <b>2026-12-18 17:43</b></span>
     </div>
     <div class="kpis"><div class="kpi "><b>19</b><span>生产线步骤</span></div><div class="kpi "><b>5</b><span>翻新线步骤</span></div><div class="kpi "><b>4</b><span>迭代线步骤</span></div><div class="kpi human"><b>3</b><span>处人工卡点</span></div><div class="kpi auto"><b>15</b><span>道机器闸门</span></div><div class="kpi "><b>29</b><span>条规则</span></div></div>
   </header>
@@ -252,7 +252,7 @@ footer code{font-size:11.5px}
 <section id="sec-0">
 <h2><span class="h2-no">0</span><span class="h2-t">这份文件怎么用</span></h2>
 <div class="block" id="h-0-1-定位"><h3>0.1 定位</h3>
-<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:50.0%"><col style="width:50.0%"></colgroup><thead><tr><th>维度</th><th>说明</th></tr></thead><tbody><tr><td>是什么</td><td>生产 / 翻新 / 迭代三条路线的<strong>唯一编排与判据来源</strong>；日常推进、交接、复盘只读这一份</td></tr><tr><td>不是什么</td><td>不是模板库（模板在 <code>prompts/</code>）、不是脚本说明（脚本在 <code>scripts/</code>）、不是历史档案（档案在 <code>docs/archive/</code>、<code>WORKFLOW_改进建议.md</code>）</td></tr><tr><td>谁读</td><td>新 Agent 第一份必读；老 Agent 每步开工前读本步小节；用户只看 §5.1 卡点表与 §7 口令表</td></tr><tr><td>与其他文件冲突时</td><td><strong>以本 SOP 为准</strong>；其余文件按 §9 迁移计划逐批降级为附录/台账</td></tr></tbody></table></div>
+<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:50.0%"><col style="width:50.0%"></colgroup><thead><tr><th>维度</th><th>说明</th></tr></thead><tbody><tr><td>是什么</td><td>生产 / 翻新 / 迭代三条路线的<strong>唯一编排与判据来源</strong>；日常推进、交接、复盘只读这一份</td></tr><tr><td>不是什么</td><td>不是模板库（模板在 <code>prompts/</code>）、不是脚本说明（脚本在 <code>scripts/</code>）、不是历史档案（档案在 <code>docs/archive/</code>、<code>WORKFLOW_改进建议.md</code>）</td></tr><tr><td>谁读</td><td>新 Agent 第一份必读；老 Agent 每步开工前读本步小节；用户只看 §5.1 卡点表与 §7 口令表</td></tr><tr><td>与其他文件冲突时</td><td><strong>以本 SOP 为准</strong>；其余文件已按迁移计划降级为附录/台账（见 <code>docs/archive/SOP_审计与迁移_20261209.md</code>）</td></tr></tbody></table></div>
 </div>
 <div class="block" id="h-0-2-文件地图-谁是事实源"><h3>0.2 文件地图（谁是事实源）</h3>
 <div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:25.0%"><col style="width:25.0%"><col style="width:25.0%"><col style="width:25.0%"></colgroup><thead><tr><th>层</th><th>文件</th><th>角色</th><th>允许写什么</th></tr></thead><tbody><tr><td>规则层</td><td><strong>本文件</strong> <code>WORKFLOW_SOP.md</code></td><td>唯一规则与编排来源</td><td>步骤、卡点、闸门、判据、口径</td></tr><tr><td>机器层</td><td><code>workflow/steps.yaml</code></td><td>步骤与门禁产物的机器清单</td><td>只放"步骤 id / 产物路径 / fallback"，与 §2 表格严格 1:1</td></tr><tr><td>机器层</td><td><code>workflow/input_card_schema.yaml</code>、<code>workflow/gate_states.yaml</code></td><td>输入卡 schema、闸门 observe/strict 状态</td><td>不放规则正文</td></tr><tr><td>证据层</td><td><code>_问题台账.md</code>（项目内）、<code>_失败日志.md</code>（项目内）、<code>WORKFLOW_规则体检台账.md</code></td><td>事实记录</td><td>只追加，不改历史</td></tr><tr><td>档案层</td><td><code>WORKFLOW_规则库.md</code></td><td>规则的"为什么加 + 证据"登记表 + 休眠区</td><td>规则正文迁入本 SOP 后，只留 id/来源/证据</td></tr><tr><td>索引层</td><td><code>WORKFLOW_步骤定义.md</code>、<code>WORKFLOW_卡点协议.md</code>、<code>WORKFLOW_执行约定.md</code></td><td>校验脚本要读的结构 + 指针</td><td>只放步骤 id / 名称 / 提示词文件名 / 卡点 id，不写规则正文</td></tr><tr><td>入口层</td><td><code>WORKFLOW_工作流主控.md</code></td><td>入口 + 流程图 + 口令</td><td>流程图须含全部步骤 id；不写判据</td></tr><tr><td>视图层</td><td><code>SOP视图.html</code></td><td>本 SOP 的渲染结果（给人看的）</td><td>只读，由 <code>scripts/sop_view.py</code> 生成，不手改、不作为判据</td></tr><tr><td>档案层</td><td><code>WORKFLOW_翻新线设计.md</code>、<code>WORKFLOW_改进建议.md</code>、<code>WORKFLOW_变更记录.md</code></td><td>设计档案、backlog、变更流水</td><td>只追加</td></tr><tr><td>模板层</td><td><code>prompts/step*.md</code>、<code>projects/_TEMPLATE_新项目/</code></td><td>每步提示词与骨架</td><td>不含判据</td></tr></tbody></table></div>
@@ -270,7 +270,7 @@ footer code{font-size:11.5px}
 <ul class="list">
 <li><strong>新对话接手</strong> → §5.4 恢复清单 → 本项目 <code>_项目状态.md</code> → 本步小节。</li>
 <li><strong>日常推进</strong> → §7 口令表 → 本步小节 → 跑闸门 → 回写看板 → <code>run_log add</code>。</li>
-<li><strong>改流程 / 体检</strong> → §8 审计结论 → <code>docs/archive/WORKFLOW_SOP_差异台账.md</code> → §0.4 四件事。</li>
+<li><strong>改流程 / 体检</strong> → <code>wf doctor</code> → <code>docs/archive/WORKFLOW_SOP_差异台账.md</code> → §0.4 四件事。</li>
 </ul>
 </div>
 </section>
@@ -605,33 +605,16 @@ footer code{font-size:11.5px}
 </section>
 <section id="sec-7">
 <h2><span class="h2-no">7</span><span class="h2-t">口令表（唯一版本）</span></h2>
-<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:50.0%"><col style="width:50.0%"></colgroup><thead><tr><th>你说</th><th>Agent 做什么</th></tr></thead><tbody><tr><td>「今日求职」</td><td>求职侧每日巡检；流程正文在 <code>D:\lg\_求职流水线入口.md</code>「阶段零」</td></tr><tr><td>「按 JD 选题」/「根据这几份 JD 设计项目」</td><td>从 0.1 开始</td></tr><tr><td>「启动新项目：&lt;名&gt;，&lt;描述&gt;」</td><td>跳过 step00，从 step1 开始</td></tr><tr><td>「开工：&lt;项目名&gt;」</td><td>从 <code>_队列/</code> 取设计书，复制骨架，状态=进行中</td></tr><tr><td>「启动队列下一个」/「继续下一个项目」</td><td>取队列第一个待开工项目，同上（手动兜底；常规由自动开工槽位补位自动做）</td></tr><tr><td>「继续」/「继续下一步」</td><td>读看板推进；进行中 ≥2 必须先问项目名</td></tr><tr><td>「这是报错：&lt;粘贴&gt;」</td><td>进入 6/7/8/9 修复循环</td></tr><tr><td>「人工检查通过，继续」</td><td>解除<strong>所指项目</strong>的一个卡点；≥2 个项目卡人工则先问</td></tr><tr><td>「回到第 X 步」</td><td>按回流规则处理，更新看板与队列</td></tr><tr><td>「翻新：D:\lg\project\xxx」</td><td>野生入口 F0→F4</td></tr><tr><td>「翻新：&lt;生产线项目名&gt;」</td><td>毕业生入口 F0→F2→F4</td></tr><tr><td>「迭代：&lt;项目名&gt;，&lt;增量目标&gt;」</td><td>迭代线 I0→I3</td></tr><tr><td>「生产看板」/「项目槽」</td><td><code>scripts/slots.py --archive</code> → 档位 + 工位 + 「待你 1 分钟」</td></tr><tr><td>「运行日志」/「产能怎么样」</td><td><code>scripts/run_log.py kpi</code>（历史 <code>tail -n 20</code>）</td></tr><tr><td>「看队列」</td><td>输出队列当前状态</td></tr><tr><td>「换对话」/「重开」</td><td>停执行，补恢复摘要 + 交接卡后结束</td></tr><tr><td>「工作流迭代一下」/「优化」</td><td>触发 step11 / 四阶段运维流程</td></tr><tr><td>「体检这条流水线」</td><td>跑 §8 审计 + 差异台账复核</td></tr></tbody></table></div>
+<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:50.0%"><col style="width:50.0%"></colgroup><thead><tr><th>你说</th><th>Agent 做什么</th></tr></thead><tbody><tr><td>「今日求职」</td><td>求职侧每日巡检；流程正文在 <code>D:\lg\_求职流水线入口.md</code>「阶段零」</td></tr><tr><td>「按 JD 选题」/「根据这几份 JD 设计项目」</td><td>从 0.1 开始</td></tr><tr><td>「启动新项目：&lt;名&gt;，&lt;描述&gt;」</td><td>跳过 step00，从 step1 开始</td></tr><tr><td>「开工：&lt;项目名&gt;」</td><td>从 <code>_队列/</code> 取设计书，复制骨架，状态=进行中</td></tr><tr><td>「启动队列下一个」/「继续下一个项目」</td><td>取队列第一个待开工项目，同上（手动兜底；常规由自动开工槽位补位自动做）</td></tr><tr><td>「继续」/「继续下一步」</td><td>读看板推进；进行中 ≥2 必须先问项目名</td></tr><tr><td>「这是报错：&lt;粘贴&gt;」</td><td>进入 6/7/8/9 修复循环</td></tr><tr><td>「人工检查通过，继续」</td><td>解除<strong>所指项目</strong>的一个卡点；≥2 个项目卡人工则先问</td></tr><tr><td>「回到第 X 步」</td><td>按回流规则处理，更新看板与队列</td></tr><tr><td>「翻新：D:\lg\project\xxx」</td><td>野生入口 F0→F4</td></tr><tr><td>「翻新：&lt;生产线项目名&gt;」</td><td>毕业生入口 F0→F2→F4</td></tr><tr><td>「迭代：&lt;项目名&gt;，&lt;增量目标&gt;」</td><td>迭代线 I0→I3</td></tr><tr><td>「生产看板」/「项目槽」</td><td><code>scripts/slots.py --archive</code> → 档位 + 工位 + 「待你 1 分钟」</td></tr><tr><td>「运行日志」/「产能怎么样」</td><td><code>scripts/run_log.py kpi</code>（历史 <code>tail -n 20</code>）</td></tr><tr><td>「看队列」</td><td>输出队列当前状态</td></tr><tr><td>「换对话」/「重开」</td><td>停执行，补恢复摘要 + 交接卡后结束</td></tr><tr><td>「工作流迭代一下」/「优化」</td><td>触发 step11 / 四阶段运维流程</td></tr><tr><td>「体检这条流水线」</td><td>跑 <code>wf doctor</code> + 差异台账复核</td></tr></tbody></table></div>
 </section>
 <section id="sec-8">
-<h2><span class="h2-no">8</span><span class="h2-t">本次审计结论（为什么会有隐患）</span></h2>
-<div class="block" id="h-8-1-四个结构性成因"><h3>8.1 四个结构性成因</h3>
-<ol class="list"><li><strong>按"内容类型"切权威，规则天然跨界</strong>：步骤 / 卡点 / 规则 / 执行四份"唯一权威"各写一半，同一条规则被迫在 2–4 处重复，改一处就漏三处。</li><li><strong>事故修复只补"当时那一份"</strong>：backlog #30 已指出规则副本 8~12 份、3 个代际，处理方式是"降级为指针"，但没有把内容归一，于是漂移继续。</li><li><strong>休眠判据用错对象</strong>：用"连续 4 个项目未触发"判断<strong>路线专属规则</strong>（R-3、R-1/R-2），而"没触发"只是因为这段时间没跑该路线，不是规则无效 → R-3 被误休眠，卡点协议却仍要求停人。</li><li><strong>机器判据与文字不同步</strong>：脚本加了 <code>--stage</code>、<code>prepush</code> 断言 HEAD，文字没跟上（10.0 仍写不带参数）；输入卡是"硬规则"却不在任何产物清单里 → 两套判据。</li></ol>
-</div>
-<div class="block" id="h-8-2-结论"><h3>8.2 结论</h3>
+<h2><span class="h2-no">8</span><span class="h2-t">历史档案（已迁出，2026-12-18 v1.5）</span></h2>
 <ul class="list">
-<li><strong>不是规则太多，是同一规则有多个副本</strong>。规则条目 26 条本身不算多；真正的问题是每条平均有 2.3 处正文。</li>
-<li><strong>最危险的 3 条（v1.1 已处理）</strong>：R-3 状态矛盾 → 改为自动闸；10.0 门禁缺 <code>--stage</code> → 已写成两段门禁；"联调检查清单"与"唯一台账" → 复核后判定是我误判（清单不是问题清单），改名 + 写清职责即可。</li>
-<li>全部 30 条问题见 <code>docs/archive/WORKFLOW_SOP_差异台账.md</code>，每条带两处出处与建议处置。</li>
+<li>原 §8 审计结论 / §9 迁移计划 / §10 版本变更记录 → <code>docs/archive/SOP_审计与迁移_20261209.md</code>。</li>
+<li>逐次改动明细（改了什么 / 为什么 / 怎么回滚）→ <code>WORKFLOW_变更记录.md</code>。</li>
+<li>一页流程地图（16 阶段 / 3 必停卡点 / 命令）→ <code>WORKFLOW_一页流程地图.md</code>。</li>
+<li>体检流水线：<code>py -3.11 workflow_cli\cli.py doctor</code>；差异台账 <code>docs/archive/WORKFLOW_SOP_差异台账.md</code>。</li>
 </ul>
-</div>
-<div class="block" id="h-8-3-建议的修剪顺序"><h3>8.3 建议的修剪顺序</h3>
-<ol class="list"><li><strong>先修 A 类（无争议，不改语义）</strong>：路径名、脚本参数、口令补全、章节引用、<code>--stage</code>。约 10 项，可一次做完。</li><li><strong>再裁 B 类（需你拍板）</strong>：R-3 存废、第 3/8.5 步 bypass 正式化、产能并行口径、输入卡去留、R4 存废。约 7 项。</li><li><strong>最后做 C 类（结构性合并）</strong>：6 文件 → 本 SOP + 规则登记表 + 台账，按 §9 执行。</li></ol>
-</div>
-</section>
-<section id="sec-9">
-<h2><span class="h2-no">9</span><span class="h2-t">迁移计划（P0–P4 已执行完毕，2026-12-09）</span></h2>
-<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:33.333%"><col style="width:33.333%"><col style="width:33.333%"></colgroup><thead><tr><th>阶段</th><th>动作</th><th>状态</th></tr></thead><tbody><tr><td>P0</td><td>本 SOP 生效：<code>AGENTS.md</code>、<code>README.md</code>、<code>README_使用说明.md</code>、<code>.github/copilot-instructions.md</code>、<code>.cursor/rules/workflow.mdc</code>、<code>.trae/rules/project_rules.md</code> 全部改为「规则正文见 <code>WORKFLOW_SOP.md</code>」的指针</td><td>✅ 已执行</td></tr><tr><td>P1</td><td><code>WORKFLOW_工作流主控.md</code> 保留入口 + 流程图，删掉规则性表述（卡点数量、专项文件权威口径）</td><td>✅ 已执行</td></tr><tr><td>P2</td><td><code>WORKFLOW_步骤定义.md</code> / <code>WORKFLOW_卡点协议.md</code> / <code>WORKFLOW_执行约定.md</code> 正文迁入本 SOP，各留索引</td><td>✅ 已执行</td></tr><tr><td>P3</td><td><code>WORKFLOW_规则库.md</code> 缩为「§8.0 登记表 + 一句话索引 + 休眠区」，正文删除</td><td>✅ 已执行</td></tr><tr><td>P4</td><td><code>py -3.11 workflow_cli\cli.py steps --check</code> 通过：31 个步骤 / 29 条规则 / 32 项门禁产物</td><td>✅ 已执行（2026-12-09 🟢）</td></tr></tbody></table></div>
-<p><strong>合并方式</strong>：保留校验脚本需要的<strong>结构</strong>（步骤表行、提示词文件名、8.0 登记表行、规则正文标题、休眠区 id、卡点协议对 R-1/R-2/R-3 的引用、主控流程图里的全部步骤 id），只删<strong>重复的规则正文</strong>，改为指向本 SOP 的索引。原文备份在 <code>docs/archive/workflow_pre_sop_20261209/</code>。</p>
-<p><strong>仍未改的文件</strong>：<code>WORKFLOW_翻新线设计.md</code> 只加了「历史档案，规则以 SOP §3 为准」的头部，正文不动（它是设计档案，不是运行依据）。</p>
-</section>
-<section id="sec-10">
-<h2><span class="h2-no">10</span><span class="h2-t">变更记录</span></h2>
-<div class="tw"><table class="" style="table-layout:fixed"><colgroup><col style="width:25.0%"><col style="width:25.0%"><col style="width:25.0%"><col style="width:25.0%"></colgroup><thead><tr><th>日期</th><th>版本</th><th>改了什么</th><th>为什么</th></tr></thead><tbody><tr><td>2026-12-09</td><td>v1.0</td><td>首次建立：三条路线全流程 + 11 卡点 + 12 闸门 + 横切协议 + 规则索引 + 审计结论</td><td>流水线长期多轮改动后出现自相矛盾/冗余，需要单一事实源与可修剪的审计基线</td></tr><tr><td>2026-12-09</td><td>v1.1</td><td>人工卡点收敛为 8 处（4 常设 + 2 条件 + 2 翻新）；第 3 步、8.5 改为自动闸；R-3 改为自动兼容性闸；补 F1→F2 换对话节点；豁免须书面同意；产物路径以 yaml 为准；授权一次性</td><td>用户逐条拍板（第 2/4/5/8/10/11/12/14/15/17/18/19/22/23/25/26/28/29/30 条）</td></tr><tr><td>2026-12-09</td><td>v1.2</td><td>第 9 步改自动验收（不再停人）；人工卡点收敛为 7 处（3 常设 + 2 条件 + 2 翻新）；R-1 砍功能须逐条附理由；新增 §4.1 I1 兼容性自动闸（三色分类 + 红色三件套 + 只拦不可逆）；交接卡与设计书划清；看板/日志分工写死</td><td>用户第二轮拍板（第 1/3/6/13/16/20/24/27 条）</td></tr><tr><td>2026-12-09</td><td>v1.3</td><td>执行 §9 迁移：6 个规则文件降为索引、6 处指针载体统一改口、README 与使用说明同步、step11 体检流程改指向 SOP、翻新线加历史档案头</td><td>用户批准"旧文件合并"，要求规则只在一处说话</td></tr><tr><td>2026-12-18</td><td>v1.4</td><td>六维优化 P0/P1/P2 落地：人工卡点 7→3 必停（step00 卡点1、G5、视觉方向拍板=G9+5B 合并）+ 默认放行表；强制换对话 7→2 硬节点（5→5.5、9→10）；人按 16 阶段（<code>wf stages</code>）/机器按 31 子步；<code>wf done</code> 一键收口；轻/标准两档流程；前置防线（环境预检每步开工 + 5.5/6 查沉默缺失）；<code>wf gate</code> 闸门执行；<code>wf pause/resume</code> 暂停；<code>wf brief</code> 改 <code>wf next</code>；看板停滞感知/留痕检查/失败日志自动写；<code>run_log kpi</code> 口径修正；队列清理</td><td>用户确认「卡点越少越好 / 21 项全做 / 停摆很久」；2026-12-18 六维自查</td></tr></tbody></table></div>
 </section>
 
   <footer>
