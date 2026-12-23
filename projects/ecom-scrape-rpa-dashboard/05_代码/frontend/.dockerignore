@@ -1,0 +1,13 @@
+# 不进构建上下文：依赖目录、源文件（镜像只用构建产物 dist + nginx.conf）、文档
+node_modules
+.git
+.vscode
+.idea
+src
+docs
+*.md
+index.html
+vite.config.ts
+tsconfig.json
+package.json
+package-lock.json

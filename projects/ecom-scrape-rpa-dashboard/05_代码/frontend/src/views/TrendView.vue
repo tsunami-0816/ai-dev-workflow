@@ -10,11 +10,22 @@ import { apiState } from '../api/client'
 import { useViewData } from '../composables/useViewData'
 
 // T25b：/api/trend?sku_id&platform&days=7|30 —— 折线 + 异常点标记（anomaly_flag=1）
-const PLATFORMS = ['jd', 'tmall', 'pdd']
+// 平台枚举与后端 VALID_PLATFORMS 对齐（jd/tmall/pdd/douyin/mock，Q-010）
+const PLATFORMS = ['jd', 'tmall', 'pdd', 'douyin', 'mock']
+
+// 采集数据 SKU（mock 站点按 <平台前缀>100000… 生成）置前，架构样例 SKU 保留在末尾便于演示空态/错误态
+const SKU_OPTIONS = [
+  { id: 'jd100000', label: 'jd100000 · jd（mock 采集数据）' },
+  { id: 'tm100000', label: 'tm100000 · tmall（mock 采集数据）' },
+  { id: 'pd100000', label: 'pd100000 · pdd（mock 采集数据）' },
+  { id: 'do100000', label: 'do100000 · douyin（mock 采集数据）' },
+  { id: 'mo100000', label: 'mo100000 · mock（本地 mock 站点，多日走势）' },
+  ...DEMO_SKUS,
+]
 
 // 初始筛选支持 URL query（#/trend?sku_id=..&platform=..&days=..），便于直达与走查
 const route = useRoute()
-const skuId = ref(String(route.query.sku_id || DEMO_SKUS[0].id))
+const skuId = ref(String(route.query.sku_id || SKU_OPTIONS[0].id))
 const platform = ref(String(route.query.platform || 'jd'))
 const days = ref<7 | 30>(route.query.days === '30' ? 30 : 7)
 const filters = computed(() => ({ skuId: skuId.value, platform: platform.value, days: days.value }))
@@ -70,7 +81,7 @@ const chartOption = computed<EChartsCoreOption>(() => {
     <div class="filters" role="group" aria-label="走势筛选">
       <label>商品
         <select v-model="skuId">
-          <option v-for="s in DEMO_SKUS" :key="s.id" :value="s.id">{{ s.label }}</option>
+          <option v-for="s in SKU_OPTIONS" :key="s.id" :value="s.id">{{ s.label }}</option>
         </select>
       </label>
       <label>平台

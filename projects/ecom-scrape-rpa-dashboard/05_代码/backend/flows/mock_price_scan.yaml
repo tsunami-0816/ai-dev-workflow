@@ -1,0 +1,29 @@
+# mock 站点列表页 RPA 补采流程（T13 / D-29；C08 取证用可实跑流程）
+# 目的：证明 L4 引擎（goto → wait → assert → scroll → extract → screenshot）跑通，
+#       抽取 8 字段与 L2 适配器同构 → 写入 stg_price_item（不写 price_snapshot）。
+# 用法：py -3.11 -m app.cli rpa --flow mock_price_scan [--date 2026-12-24]
+#       故障演练：py -3.11 -m app.cli rpa --flow mock_price_scan --inject-fault selector
+name: mock_price_scan
+version: 1
+platform: mock
+description: mock 站点列表页补采（同构 L2 适配器 8 字段；只写 stg）
+defaults:
+  timeout_ms: 15000
+  retries: 2
+steps:
+  - goto: "${base_url}/list?platform=mock&page=1&date=${date}"
+  - wait: { selector: "#search-list", by: css }
+  - assert: { selector: "#search-list", by: css, expect: visible }
+  # mock 站点 30 张卡片一次性渲染（无懒加载），until 选择器不存在 → 按 times 上界滚 3 次即停（禁无限滚动）
+  - scroll: { until: "div.load-more-sentinel", by: css, times: 3 }
+  - extract:
+      as: items[]
+      loop: { selector: "div.item-card", by: css }
+      fields:
+        sku_id: { self: true, attr: data-sku }
+        title: { selector: "a.title", by: css }
+        price_text: { selector: "span.price", by: css }
+        sales_text: { selector: "span.sales", by: css }
+        shop: { selector: "span.shop", by: css }
+        url: { selector: "a.title", by: css, attr: href }
+  - screenshot: "list_loaded.png"

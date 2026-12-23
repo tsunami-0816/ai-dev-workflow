@@ -10,13 +10,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
 from app import db
-from app.adapters.base import BaseAdapter, FetchContext
-from app.adapters.registry import concurrency_slot, get_adapter
+from app.adapters.base import BaseAdapter, FetchContext, missing_fields
+from app.adapters.registry import concurrency_slot, get_adapter, self_check
 from app.config import Targets, load_targets, log_event, now_cn, settings, site_cfg, today_cn
 
 # ---------------------------------------------------------------- SQL（页级事务专用）
@@ -126,24 +127,66 @@ def _finish_run(run_id: int, status: str, cursor: dict, snapshot_cnt: int, error
 
 
 # ---------------------------------------------------------------- 页级事务（T08 / D-23）
+def upsert_stg(cur, run_id: int, it, captured_date) -> bool:
+    """暂存写入的唯一语句（L3 commit_page 与 L4 RPA write_rpa_stg 共用）：好 SKU 落 stg，坏 SKU 返回 False。"""
+    if it.sku_id and it.title:
+        cur.execute(STG_UPSERT_SQL, it.to_stg_row(run_id, captured_date))
+        return True
+    return False
+
+
+def write_rpa_stg(run_id: int, platform: str, items, captured_date) -> int:
+    """L4 RPA 抽取结果写 stg（L4 红线：只写 stg_price_item，不写 price_snapshot；无 task_run 故不写 task_run_item）。
+
+    run_id 由 engine 用 RPA_STG_RUN_ID_BASE + rpa_run.id 传入，避免与 task_run.id 撞号。
+    """
+    written = 0
+    with db.transaction() as conn:
+        with conn.cursor() as cur:
+            for it in items:
+                if upsert_stg(cur, run_id, it, captured_date):
+                    written += 1
+    return written
+
+
+def _item_ok(it) -> bool:
+    """D-15：8 字段契约检查通过才进 stg；缺结构必填项 → 记 fail（不阻塞整页，D-27）。"""
+    return not missing_fields(it)
+
+
+def count_ok_items(run_id: int) -> int:
+    """run 已成功入库的 item 数（续采自愈的事实源，ADR-05）。
+
+    注意：db.query 传 dict 参数时 SQL 必须用 %(name)s 占位符——PyMySQL 对 dict 走
+    %-映射格式化，混用 %s 会把占位符错位（Q-005 回归点）。
+    """
+    rows = db.query(
+        "SELECT COUNT(*) c FROM task_run_item WHERE run_id=%(r)s AND status='ok'",
+        {"r": run_id}, pool="rw",
+    )
+    return int(rows[0]["c"]) if rows else 0
+
+
 def commit_page(adapter_platform: str, run_id: int, page: int, items, captured_date) -> int:
     """单事务三件事：stg upsert + task_run_item upsert + cursor 前进。
 
     先落暂存再推游标：断电时宁重一页、不漏一页（R-07）。
     坏 SKU（解析失败的）不进 stg（脏到无法解析），只落 item status=fail 不阻塞整页（D-27）。
     """
-    ok_items = [(it, it.sku_id and it.title) for it in items]
+    ok_items = [(it, _item_ok(it)) for it in items]
     with db.transaction() as conn:
         with conn.cursor() as cur:
             for it, ok in ok_items:
                 if ok:
-                    cur.execute(STG_UPSERT_SQL, it.to_stg_row(run_id, captured_date))
+                    upsert_stg(cur, run_id, it, captured_date)
                     cur.execute(ITEM_UPSERT_SQL, (run_id, it.platform, it.sku_id, "ok", None, it.crawled_at))
                 else:
-                    # 坏 SKU：脏到无法解析的不进 stg，只记 fail，不阻塞整页（D-27）
+                    # 坏 SKU：缺 8 字段结构必填项（D-15）→ 不进 stg，只记 fail，不阻塞整页（D-27）
+                    miss = missing_fields(it)
+                    reason = "parse_incomplete" if (not it.sku_id or not it.title) else ("missing:" + ",".join(miss))[:64]
                     cur.execute(
                         ITEM_UPSERT_SQL,
-                        (run_id, it.platform, it.sku_id or "_unknown", "fail", "parse_incomplete", it.crawled_at),
+                        (run_id, it.platform or adapter_platform, it.sku_id or "_unknown", "fail", reason, it.crawled_at),
                     )
             cur.execute("SELECT COUNT(*) c FROM task_run_item WHERE run_id=%s AND status='ok'", (run_id,))
             done = cur.fetchone()["c"]
@@ -165,6 +208,7 @@ async def run_collect(
     force: bool = False,
 ) -> RunSummary:
     s = settings()
+    self_check()  # D-15 启动自检：适配器契约缺失 → ConfigError 报红（退出码 2）
     if platform in s.disable_platforms:
         # D-08 降级开关：某平台挂了不影响其他平台出数
         log_event("collect", level="warn", event="PLATFORM_DISABLED", platform=platform)
@@ -217,11 +261,24 @@ async def run_collect(
                 summary.pages += 1
             await adapter.aclose()
 
+            # D-84：mock 服务未起时 fetch 全部失败（空页 0 条）→ 不能静默，提示启动命令
+            mock_hint = None
+            if items_cnt == 0 and (s.mock_mode == 1 or platform == "mock"):
+                mock_hint = (
+                    f"mock 站点不可达或全部页失败（{s.mock_site_url}）：请先启动 mock 服务 —— "
+                    "docker compose --profile mock up -d mock_site，"
+                    "或 cd 05_代码/backend && python -m uvicorn mock_site.app:app --host 127.0.0.1 --port 5190"
+                )
+                print(f"[collect] {mock_hint}", file=sys.stderr, flush=True)
+                log_event("collect", level="warn", event="MOCK_UNREACHABLE_HINT",
+                          platform=platform, run_id=run_id, mock_site_url=s.mock_site_url,
+                          hint=mock_hint)
+
             status = "ok" if empty_pages == 0 else "partial"
             summary.items = items_cnt
             summary.status = status
             summary.cursor = {"page": summary.pages, "offset": items_cnt, "done": items_cnt}
-            _finish_run(run_id, status, summary.cursor, items_cnt)
+            _finish_run(run_id, status, summary.cursor, items_cnt, error=mock_hint)
             log_event("collect", event="RUN_DONE", platform=platform, run_id=run_id,
                       status=status, pages=summary.pages, items=items_cnt)
             return summary
@@ -232,11 +289,26 @@ async def run_collect(
                         items_cnt, error="interrupted")
             raise
         except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            hint = None
+            # D-84：mock 服务未起（连接被拒）→ 明确提示启动命令，而不是裸 traceback
+            if (s.mock_mode == 1 or platform == "mock") and (
+                "Connect" in type(e).__name__ or "Connection" in type(e).__name__
+            ):
+                hint = (
+                    f"mock 站点不可达（{s.mock_site_url}）：请先启动 mock 服务 —— "
+                    "docker compose --profile mock up -d mock_site，"
+                    "或 cd 05_代码/backend && python -m uvicorn mock_site.app:app --host 127.0.0.1 --port 5190"
+                )
+                msg = f"{msg} | {hint}"
+                print(f"[collect] {hint}", file=sys.stderr, flush=True)
             _finish_run(run_id, "failed", {"page": summary.pages, "offset": items_cnt,
                                             "done": items_cnt}, items_cnt,
-                        error=f"{type(e).__name__}: {e}")
+                        error=msg)
             log_event("collect", level="error", event="RUN_FAILED", platform=platform,
-                      run_id=run_id, error=str(e)[:500])
+                      run_id=run_id, error=str(e)[:500], hint=hint)
+            if hint:
+                raise RuntimeError(msg) from e
             raise
 
 
@@ -252,10 +324,7 @@ async def resume_collect(run_id: int) -> RunSummary:
         raise ValueError(f"run_id={run_id} 不存在")
     row = rows[0]
     cursor = json.loads(row["cursor"] or "{}")
-    real_done = db.query(
-        "SELECT COUNT(*) c FROM task_run_item WHERE run_id=%s AND status='ok'",
-        {"r": run_id}, pool="rw",
-    )[0]["c"]
+    real_done = count_ok_items(run_id)
     if int(cursor.get("done", 0)) != int(real_done):
         # 自愈而非报错：item 表是唯一事实源（ADR-05）
         log_event("collect", level="warn", event="CURSOR_SELF_HEAL", run_id=run_id,

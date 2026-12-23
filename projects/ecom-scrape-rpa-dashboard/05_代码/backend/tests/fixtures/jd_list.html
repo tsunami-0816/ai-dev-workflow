@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>京东 - 搜索</title></head>
+<body>
+<!-- 京东搜索页结构（fixtures：离线单测用；D-16） -->
+<ul class="gl-warp">
+  <li class="gl-item" data-sku="100012043978">
+    <div class="p-name"><a href="//item.jd.com/100012043978.html" title="杰士邦零感超薄 10只装"><em>杰士邦零感超薄 10只装</em></a></div>
+    <div class="p-price"><strong><em>￥</em><i data-price="1299.00">1299.00</i></strong></div>
+    <div class="p-commit"><strong>100万+</strong>人付款</div>
+    <div class="p-shop"><span><a href="//mall.jd.com/index-1.html">京东自营</a></span></div>
+  </li>
+  <li class="gl-item" data-sku="100012043979">
+    <div class="p-name"><a href="//item.jd.com/100012043979.html" title="杜蕾斯air空气感 12只装"><em>杜蕾斯air空气感 12只装</em></a></div>
+    <div class="p-price"><strong><em>￥</em><i>59.90</i></strong></div>
+    <div class="p-commit"><strong>3.2万+</strong>人付款</div>
+    <div class="p-shop"><span><a href="//mall.jd.com/index-2.html">杜蕾斯官方旗舰店</a></span></div>
+  </li>
+  <li class="gl-item" data-sku="100012043980">
+    <div class="p-name"><a href="//item.jd.com/100012043980.html" title="岡本002薄透 6只装"><em>岡本002薄透 6只装</em></a></div>
+    <div class="p-price"><strong><em>￥</em><i data-price="面议">面议</i></strong></div>
+    <div class="p-commit"><strong>--</strong></div>
+    <div class="p-shop"><span><a href="//mall.jd.com/index-3.html">岡本自营专区</a></span></div>
+  </li>
+  <li class="gl-item" data-sku="100012043981">
+    <div class="p-name"><a href="//item.jd.com/100012043981.html" title="极薄003隐形 20只装"><em>极薄003隐形 20只装</em></a></div>
+    <div class="p-price"><strong><em>￥</em><i>￥199.00-￥259.00</i></strong></div>
+    <div class="p-commit"><strong>1.3万+</strong>人付款</div>
+    <div class="p-shop"><span><a href="//mall.jd.com/index-4.html">极薄旗舰店</a></span></div>
+  </li>
+</ul>
+<!-- 内嵌价格 JSON（列表页首屏出价映射）：优先于 DOM 取价；缺键（如 100012043980 面议）回退 DOM -->
+<script type="application/json" id="jd-price-data">{"100012043978": "￥1,299.00", "100012043979": "￥59.90", "100012043980": "面议"}</script>
+</body></html>

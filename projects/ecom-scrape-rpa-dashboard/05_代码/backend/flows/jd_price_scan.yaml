@@ -1,0 +1,26 @@
+# 京东搜索列表补采流程（T13 / D-29：DSL 示例，5 步）
+# 合规声明：本项目全程 MOCK_MODE=1，本流程只做 DSL 校验与文档示例，**未对真实京东站点执行**
+#           （真实站点需登录态 / 人工值守；RPA 定位为补采，不是主链路）。
+# 同构可实跑流程见 flows/mock_price_scan.yaml。
+name: jd_price_scan
+version: 1
+platform: jd
+description: 京东搜索列表补采示例（设计态；真实站点未执行）
+defaults:
+  timeout_ms: 15000
+  retries: 2
+steps:
+  - goto: "https://search.jd.com/Search?keyword=${keyword}"
+  - wait: { selector: "li.gl-item", by: css }
+  - scroll: { until: "li.gl-item:last-child", by: css, times: 5 }
+  - extract:
+      as: items[]
+      loop: { selector: "li.gl-item", by: css }
+      fields:
+        sku_id: { self: true, attr: data-sku }
+        title: { selector: ".p-name em", by: css }
+        price_text: { selector: ".p-price i", by: css }
+        sales_text: { selector: ".p-commit a", by: css }
+        shop: { selector: ".p-shop a", by: css }
+        url: { selector: ".p-name a", by: css, attr: href }
+  - screenshot: "jd_list_loaded.png"

@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
+import sys
 
 from app import db
-from app.config import now_cn
+from app.config import now_cn, settings
 
 BLOCK_KEYWORDS = ("验证码", "访问受限", "请稍后再试", "请完成下方验证")
 
@@ -41,6 +43,11 @@ def detect_block(status: int | None, headers: dict, text: str) -> tuple[bool, st
     return False, None
 
 
+def fallback_path():
+    """观测写库失败时的本地补写文件（jsonl，一行一条，与 antibot_metrics 同字段 + error）。"""
+    return settings().log_dir / "antibot_metrics_fallback.jsonl"
+
+
 def record_metric(
     *,
     platform: str,
@@ -57,22 +64,36 @@ def record_metric(
     at: datetime,
     finished_at: datetime | None = None,
 ) -> None:
-    """落一行观测数据（同步写：观测不能因 DB 抖动丢行，失败由调用方记日志）。"""
-    db.execute(
-        _METRIC_SQL,
-        dict(
-            platform=platform[:16],
-            url=url[:512],
-            http_status=http_status,
-            latency_ms=int(latency_ms),
-            wait_ms=int(wait_ms),
-            via_proxy=1 if via_proxy else 0,
-            cookie_state=cookie_state[:16],
-            blocked_flag=1 if blocked_flag else 0,
-            block_reason=block_reason,
-            retry_no=retry_no,
-            run_id=run_id,
-            at=at,
-            finished_at=finished_at or now_cn(),
-        ),
+    """落一行观测数据（同步写）。D-14 / Q-007：观测不能阻断采集——
+
+    写表失败（DB 抖动/连接池耗尽）→ 捕获异常，把同一行补写到本地
+    logs/antibot_metrics_fallback.jsonl；本地也写失败才降级 stderr，绝不向外抛。
+    """
+    params = dict(
+        platform=platform[:16],
+        url=url[:512],
+        http_status=http_status,
+        latency_ms=int(latency_ms),
+        wait_ms=int(wait_ms),
+        via_proxy=1 if via_proxy else 0,
+        cookie_state=cookie_state[:16],
+        blocked_flag=1 if blocked_flag else 0,
+        block_reason=block_reason,
+        retry_no=retry_no,
+        run_id=run_id,
+        at=at,
+        finished_at=finished_at or now_cn(),
     )
+    try:
+        db.execute(_METRIC_SQL, params)
+        return
+    except Exception as e:  # noqa: BLE001 —— 观测兜底：写库失败绝不阻断采集主链路
+        row = {"event": "ANTIBOT_METRIC_FALLBACK", "error": f"{type(e).__name__}: {e}"[:200], **params}
+        line = json.dumps(row, ensure_ascii=False, default=str)
+        try:
+            p = fallback_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError as we:  # 本地盘也写失败 → stderr（不静默丢观测）
+            print(f"[METRIC_FALLBACK_STDERR] {line} (write_error={we})", file=sys.stderr)

@@ -57,15 +57,27 @@ def cmd_wait_db(args) -> int:
     return 0
 
 
+def _active_platforms(platforms: list[str]) -> list[str]:
+    """D-08：DISABLE_PLATFORMS 降级开关 → 过滤后返回可跑平台；全部被禁 → 汇总告警（不静默）。"""
+    from app.config import log_event
+
+    disabled = settings().disable_platforms
+    active = [p for p in platforms if p not in disabled]
+    if not active:
+        msg = f"全部平台已被 DISABLE_PLATFORMS 禁用: {sorted(disabled)}（platforms={platforms}），本次不发起任何采集"
+        print(f"[collect] {msg}", file=sys.stderr, flush=True)
+        log_event("alerts", level="error", event="ALL_PLATFORMS_DISABLED",
+                  platforms=platforms, disabled=sorted(disabled))
+    return active
+
+
 def cmd_collect(args) -> int:
     from app.jobs.collect_job import run_collect
 
     async def _go():
         if args.platform == "all":
             results = []
-            for p in ("jd", "tmall", "pdd", "douyin"):
-                if p in settings().disable_platforms:
-                    continue
+            for p in _active_platforms(["jd", "tmall", "pdd", "douyin"]):
                 results.append(await run_collect(p))
             return results
         return [await run_collect(args.platform)]
@@ -83,7 +95,8 @@ def cmd_backfill(args) -> int:
     from app.jobs.collect_job import run_collect
 
     date = datetime.strptime(args.date, "%Y-%m-%d").date()
-    platforms = [args.platform] if args.platform != "all" else ["jd", "tmall", "pdd", "douyin"]
+    wanted = [args.platform] if args.platform != "all" else ["jd", "tmall", "pdd", "douyin"]
+    platforms = _active_platforms(wanted) if args.platform == "all" else wanted
     out = []
     for p in platforms:
         out.append(asyncio.run(run_collect(p, captured_date=date)))
@@ -108,6 +121,15 @@ def cmd_clean(args) -> int:
     return 0
 
 
+def cmd_agg(args) -> int:
+    from app.jobs.agg_daily import build_agg
+
+    date = datetime.strptime(args.date, "%Y-%m-%d").date() if args.date else None
+    out = build_agg(date)
+    print(json.dumps(out, ensure_ascii=False, default=str))
+    return 0
+
+
 def cmd_report(args) -> int:
     from app.jobs.report_job import run_report
 
@@ -120,9 +142,15 @@ def cmd_report(args) -> int:
 def cmd_rpa(args) -> int:
     from app.rpa.engine import run_flow
 
-    out = run_flow(args.flow, inject_fault=args.inject_fault, keyword=args.keyword)
+    out = run_flow(args.flow, inject_fault=args.inject_fault, keyword=args.keyword,
+                   date=args.date, base_url=args.base_url)
     print(json.dumps(out, ensure_ascii=False, default=str))
-    return 0
+    status = out.get("status")
+    if status == "ok":
+        return 0
+    if status == "skipped":
+        return 3  # 外部工具缺失（playwright/chromium）：跳过当日 RPA 补采，L2 主链路不受影响
+    return 1  # failed（含 --inject-fault selector 故障演练：失败即预期，退出码非 0，D-38）
 
 
 def cmd_prune(args) -> int:
@@ -134,15 +162,23 @@ def cmd_prune(args) -> int:
 
 
 def cmd_check_config(args) -> int:
+    from app.adapters.registry import self_check
     from app.config import load_sites, load_targets
 
     t = load_targets()
     s = load_sites()
+    try:
+        self_check()  # D-15 适配器契约自检：子类未实现方法 → 报红（退出码 2）
+    except ConfigError as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        print(f"[ADAPTER_CONTRACT_ERROR] {e}", file=sys.stderr)
+        return 2
     print(json.dumps({
         "ok": True,
         "config_hash": t.config_hash,
         "platforms": [p.platform for p in t.platforms],
         "sites": sorted(s["sites"].keys()),
+        "adapters": "contract-ok",
     }, ensure_ascii=False))
     return 0
 
@@ -178,14 +214,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--date", default=None)
     p.set_defaults(func=cmd_clean)
 
+    p = sub.add_parser("agg", help="生成/刷新平台日聚合 agg_daily_platform")
+    p.add_argument("--date", default=None)
+    p.set_defaults(func=cmd_agg)
+
     p = sub.add_parser("report", help="生成 Excel 日报")
     p.add_argument("--date", default=None)
     p.set_defaults(func=cmd_report)
 
     p = sub.add_parser("rpa", help="执行 RPA 流程")
-    p.add_argument("--flow", default="jd_price_scan")
+    p.add_argument("--flow", default="mock_price_scan")
     p.add_argument("--inject-fault", default=None, help="selector: 注入选择器故障（C08 取证）")
     p.add_argument("--keyword", default="避孕套 超薄")
+    p.add_argument("--date", default=None, help="captured_date YYYY-MM-DD（缺省今天）")
+    p.add_argument("--base-url", default=None, help="覆盖 ${base_url}（缺省 MOCK_SITE_URL）")
     p.set_defaults(func=cmd_rpa)
 
     p = sub.add_parser("prune", help="数据保留清理（默认 dry-run）")
@@ -207,22 +249,27 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     from app.jobs.collect_job import CollectLockError
+    from app.rpa.loader import FlowValidationError
 
     try:
         return args.func(args)
+    except FlowValidationError as e:
+        # RPA DSL 非法：退出码 2，不写库、不打开浏览器（D-30）
+        print(f"[RPA_DSL_INVALID] {e}", file=sys.stderr)
+        return 2
     except CollectLockError as e:
         print(f"[COLLECT_LOCKED] {e}", file=sys.stderr)
         return 4
     except db.DbNotReady as e:
         print(f"[DB_NOT_READY] {e}", file=sys.stderr)
-        log_event("alert", level="error", rule="db_not_ready", detail=str(e)[:300])
+        log_event("alerts", level="error", rule="db_not_ready", detail=str(e)[:300])
         return 1
     except SystemExit as e:
         return int(e.code or 0)
     except Exception as e:  # noqa: BLE001 —— CLI 兜底：错误摘要给终端，堆栈进日志
         import traceback
 
-        log_event("alert", level="error", rule="cli_uncaught", cmd=args.cmd,
+        log_event("alerts", level="error", rule="cli_uncaught", cmd=args.cmd,
                   detail=f"{type(e).__name__}: {e}"[:300])
         traceback.print_exc()
         return 1

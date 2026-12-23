@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import lru_cache
@@ -110,7 +112,7 @@ def settings() -> Settings:
     )
     if not s.db_rw_password or not s.db_ro_password:
         # 口令缺失不静默：记 WARN 由调用方在连接失败时得到可定位的报错（口令只进 .env，不进代码）
-        log_event("alert", level="warn", event="DB_PASSWORD_MISSING", hint="复制 .env.example 为 .env 并填写")
+        log_event("alerts", level="warn", event="DB_PASSWORD_MISSING", hint="复制 .env.example 为 .env 并填写")
     return s
 
 
@@ -226,13 +228,44 @@ def clear_caches() -> None:
 
 
 # ---------------------------------------------------------------- 结构化日志（D-79）
-def log_event(category: str, **fields) -> None:
-    """追加一行 jsonl 到 logs/<category>.jsonl（collect/report/rpa/alert/api）。
+_SENSITIVE_KEY_PARTS = ("cookie", "password", "passwd", "secret", "token", "authorization",
+                        "api_key", "apikey", "credential", "session_id")
+_SENSITIVE_VALUE_RE = re.compile(
+    r"((?:set-cookie|cookie|password|passwd|token|authorization|session_id|api_key)\s*[=:]\s*)([^\s;,&\"']+)",
+    re.I,
+)
 
-    只追加不覆盖：排障按 trace_id / run_id 检索；error 字段只存摘要不存堆栈（§6 易漏点）。
+
+def _redact(obj):
+    """D-79 脱敏：字段名含 Cookie/口令/token/secret 等 → ***；字符串值里的 `token=xxx` 片段 → ***。"""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            kl = str(k).lower()
+            if any(p in kl for p in _SENSITIVE_KEY_PARTS):
+                out[k] = "***"
+            else:
+                out[k] = _redact(v)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [_redact(x) for x in obj]
+    if isinstance(obj, str):
+        return _SENSITIVE_VALUE_RE.sub(lambda m: m.group(1) + "***", obj)
+    return obj
+
+
+def log_event(category: str, **fields) -> None:
+    """追加一行 jsonl 到 logs/<category>.jsonl（collect/clean/report/rpa/scheduler/api/alerts）。
+
+    D-79：标准字段 ts/level（默认 info）+ 事件自有字段（event/run_id/trace_id/…）；
+    落盘前脱敏（Cookie/口令/token）；磁盘写失败 → 降级 stderr（不静默丢日志）；只追加不覆盖。
     """
-    s = settings()
-    s.log_dir.mkdir(parents=True, exist_ok=True)
-    row = {"ts": now_cn().isoformat(timespec="seconds"), **fields}
-    with open(s.log_dir / f"{category}.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    row = _redact({"ts": now_cn().isoformat(timespec="seconds"), "level": "info", **fields})
+    line = json.dumps(row, ensure_ascii=False, default=str)
+    try:
+        s = settings()
+        s.log_dir.mkdir(parents=True, exist_ok=True)
+        with open(s.log_dir / f"{category}.jsonl", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception as e:  # noqa: BLE001 —— 磁盘写失败降级 stderr（D-79），不能让日志把业务打挂
+        print(f"[LOG_FALLBACK] {category} {line} (write_error={e})", file=sys.stderr)

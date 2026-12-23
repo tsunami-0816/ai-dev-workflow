@@ -21,6 +21,8 @@ export const apiState = reactive({
   usingMock: false,
   /** 最近一次真实后端成功时间，显示在 503 条里（§5.2 50301 前端处理） */
   lastOkAt: '' as string,
+  /** T32/D-86：后端统一响应包的 env 字段（mock / real / unknown） */
+  env: '' as string,
 })
 
 const http = axios.create({ baseURL: '/api', timeout: 8000 })
@@ -56,6 +58,7 @@ async function request<T>(path: string, params: Record<string, unknown>): Promis
     }
     apiState.unavailable = false
     apiState.usingMock = false
+    apiState.env = typeof body.env === 'string' ? body.env : ''
     apiState.lastOkAt = new Date().toLocaleTimeString('zh-CN')
     return body.data as T
   } catch (e) {

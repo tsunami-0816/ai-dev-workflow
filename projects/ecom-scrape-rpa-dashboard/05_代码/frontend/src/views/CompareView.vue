@@ -11,7 +11,15 @@ import { apiState } from '../api/client'
 import { useViewData } from '../composables/useViewData'
 
 // T25c：/api/platform-compare?date&category? —— StatTile 三指标 + 柱图 + 表格
-const today = new Date().toISOString().slice(0, 10)
+// 默认「今天」按本地时区取（toISOString 是 UTC 日期，凌晨 0–8 点会退成昨天，与后端 today_cn 不一致）
+const _now = new Date()
+const today = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`
+// 品类选项与后端 config/targets.yaml 的 category 对齐（实际采集品类「个护健康」置前；
+// 保留演示品类「个护清洁」用于空态走查；targets.yaml 改品类时同步改这里，Q-010）
+const CATEGORY_OPTIONS = [
+  { value: '个护健康', label: '个护健康（采集品类）' },
+  { value: '个护清洁', label: '个护清洁（Mock 演示空态）' },
+]
 const route = useRoute()
 // 初始筛选支持 URL query（#/compare?date=..&category=..）
 const date = ref(String(route.query.date || today))
@@ -88,7 +96,7 @@ const columns = [
       <label>品类
         <select v-model="category">
           <option value="">全部</option>
-          <option value="个护清洁">个护清洁（Mock 演示空态）</option>
+          <option v-for="c in CATEGORY_OPTIONS" :key="c.value" :value="c.value">{{ c.label }}</option>
         </select>
       </label>
     </div>

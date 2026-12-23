@@ -89,7 +89,10 @@ def query(sql: str, params: dict | None = None, pool: str = "ro") -> list[dict]:
     with _pool(pool).borrow() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, params or {})
-            return list(cur.fetchall())
+            rows = list(cur.fetchall())
+        # 连接为 autocommit=False：必须结束只读事务，否则 REPEATABLE READ 下长连接会一直看到旧快照（API 读不到新数据）
+        conn.commit()
+        return rows
 
 
 def execute(sql: str, params: dict | tuple | None = None, pool: str = "rw") -> int:

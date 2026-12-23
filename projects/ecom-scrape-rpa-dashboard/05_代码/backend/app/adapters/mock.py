@@ -14,6 +14,8 @@ from app.adapters.base import BaseAdapter
 class MockAdapter(BaseAdapter):
     platform = "mock"
     real_domain = "127.0.0.1"
+    # D-15：mock 适配器刻意复用基类通用解析器（内嵌 JSON + CSS），显式声明豁免站点解析覆写自检
+    uses_generic_parse = True
 
     def list_url(self, keyword: str, page: int) -> str:
         return f"{self.base_url()}/list?platform=mock&keyword={quote(keyword)}&page={page}"

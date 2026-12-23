@@ -55,6 +55,27 @@ class PageResult:
     http_status: Optional[int] = None
     blocked: bool = False
     from_cache: bool = False  # 命中 URL 指纹去重，未出网
+    skipped: int = 0          # 站点适配器主动放弃的条数（如抖音登录墙条目，D-19）
+
+
+# D-15：8 字段统一结构（platform/sku_id/title/price/sales_tag/shop/url/crawled_at）。
+# 属性名映射：sales_tag 落在 RawItem.sales_num / raw_sales_text；其余同名。
+UNIFIED_FIELDS = ("platform", "sku_id", "title", "price", "sales_tag", "shop", "url", "crawled_at")
+_FIELD_ATTR = {"sales_tag": "sales_num"}
+# 结构必填（缺任一 → commit_page 记 fail，不进 stg）；price/sales_tag/shop 允许空（脏值不编造，ADR-06）
+REQUIRED_NON_EMPTY = ("platform", "sku_id", "title", "url", "crawled_at")
+
+
+def missing_fields(item) -> list[str]:
+    """D-15 8 字段契约检查：返回缺失/为空的字段名列表（空表示通过）。"""
+    miss: list[str] = []
+    for name in UNIFIED_FIELDS:
+        attr = _FIELD_ATTR.get(name, name)
+        if not hasattr(item, attr):
+            miss.append(name)
+        elif name in REQUIRED_NON_EMPTY and getattr(item, attr) in (None, ""):
+            miss.append(name)
+    return miss
 
 
 class BaseAdapter:
@@ -62,6 +83,13 @@ class BaseAdapter:
     # 真实域名（限速域）；mock 模式下自动指向本地 mock_site（Mock 红线：不依赖真实账号）
     real_domain = "www.example.com"
     mobile = False
+    # D-15 契约自检（registry.self_check）：子类必须实现 list_url + normalize；
+    # 站点解析入口 parse_list/parse_detail 默认要求覆写，纯通用解析器（mock）显式声明豁免。
+    uses_generic_parse = False
+    # 被风控判定 blocked 后的重试次数：默认 1（立即停）；D-18 拼多多窄屏 UA 被识别时 3 次后记 blocked
+    blocked_retries = 1
+    # 最近一次 parse_list/parse_detail 主动放弃的条数（如 D-19 抖音登录墙条目）
+    last_skipped = 0
 
     def __init__(self, ctx: FetchContext):
         self.ctx = ctx
@@ -79,6 +107,14 @@ class BaseAdapter:
         return f"https://{self.real_domain}"
 
     def list_url(self, keyword: str, page: int) -> str:
+        raise NotImplementedError
+
+    def detail_url(self, sku_or_url: str) -> str:
+        """D-15 契约：详情页 URL。子类按站点规则拼接；传完整 URL 时原样返回。"""
+        if sku_or_url.startswith("http://") or sku_or_url.startswith("https://"):
+            return sku_or_url
+        if sku_or_url.startswith("/"):
+            return self.base_url() + sku_or_url
         raise NotImplementedError
 
     def _is_mock_base(self) -> bool:
@@ -165,7 +201,12 @@ class BaseAdapter:
                 await backoff_sleep(cooldown)
                 continue
             if blocked:
-                break  # 风控页不重试：换 UA/Cookie/代理/RPA 是调度层动作（L2 降级链）
+                # 风控页默认不重试（换 UA/Cookie/代理/RPA 是调度层动作，L2 降级链）；
+                # D-18：拼多多窄屏 UA 被识别时按 blocked_retries=3 退避重试，耗尽后记 blocked
+                if retry_no + 1 < self.blocked_retries:
+                    await backoff_sleep(backoff.delay_for_network_error(retry_no))
+                    continue
+                break
             if status is not None and 200 <= status < 300:
                 return text, status, blocked
             if backoff.is_retryable_status(status):
@@ -222,6 +263,7 @@ class BaseAdapter:
             try:
                 with open(cached_path, encoding="utf-8") as f:
                     result.items = self.parse_list(f.read())
+                result.skipped = int(self.last_skipped or 0)
                 result.from_cache = True
                 return result
             except OSError:
@@ -233,9 +275,35 @@ class BaseAdapter:
         result.http_status = status
         self._persist_raw(url, url_hash, html, status or 0)
         result.items = self.parse_list(html)
+        result.skipped = int(self.last_skipped or 0)
         return result
 
+    async def fetch_detail(self, sku_or_url: str) -> Optional[RawItem]:
+        """D-15 契约方法 2/3：详情页请求（同一 L2 链路 + URL 指纹去重）→ 站点详情解析 → 8 字段 RawItem。
+
+        返回 None 表示被风控/404/解析失败（不阻断批量流程，由调用方记 skip/fail）。
+        """
+        url = self.detail_url(sku_or_url)
+        url_hash = url_fingerprint(url)
+        cached_path = self._already_fetched_today(url_hash)
+        if cached_path:
+            try:
+                with open(cached_path, encoding="utf-8") as f:
+                    return self.parse_detail(f.read())
+            except OSError:
+                pass  # 文件丢失则重新出网
+        html, status, blocked = await self.request(url)
+        if html is None or blocked:
+            return None
+        self._persist_raw(url, url_hash, html, status or 0)
+        return self.parse_detail(html)
+
     # ------------------------------------------------------------ 解析（parsel）
+    def parse_detail(self, html: str) -> Optional[RawItem]:
+        """D-15 契约：详情页 HTML → 单条 RawItem。默认取 parse_list 首条，站点适配器按详情页结构覆写。"""
+        items = self.parse_list(html)
+        return items[0] if items else None
+
     def parse_list(self, html: str) -> list[RawItem]:
         """两段式：优先内嵌 JSON（结构与 mock_site/详情页 window 数据一致），
         否则走 sites.yaml 配置的 CSS 选择器（真实站点路径，R-01 用快照回归）。"""
@@ -289,24 +357,32 @@ class BaseAdapter:
             "url": str(it.get("url", "")),
         })
 
-    def normalize_row(self, raw: dict) -> RawItem:
-        price = parse_price(raw["price"])
-        url = raw["url"]
-        if url and not url.startswith("http"):
+    def normalize(self, raw: dict) -> RawItem:
+        """D-15 契约方法 3/3：站点原始字段（sku_id/title/price/sales/shop/url）→ 8 字段统一结构。
+
+        raw 允许缺键（缺键按空值处理），完整度由 missing_fields(item) 判定后交 commit_page 记 fail。
+        """
+        raw_price = str(raw.get("price", "") or "")
+        url = str(raw.get("url", "") or "")
+        if url and not url.startswith("http") and url.startswith("/"):
             url = self.base_url() + url
         return RawItem(
             platform=self.platform,
-            sku_id=raw["sku_id"][:64],
-            title=raw["title"],
-            shop=raw.get("shop", "")[:128],
+            sku_id=str(raw.get("sku_id", "") or "")[:64],
+            title=str(raw.get("title", "") or ""),
+            shop=str(raw.get("shop", "") or "")[:128],
             url=url[:512],
             url_hash=url_fingerprint(url) if url else "",
-            raw_price_text=raw["price"][:64] if raw["price"] else None,
-            price=price,
-            raw_sales_text=raw.get("sales")[:64] if raw.get("sales") else None,
-            sales_num=parse_sales(raw.get("sales", "")),
+            raw_price_text=raw_price[:64] if raw_price else None,
+            price=parse_price(raw_price),
+            raw_sales_text=str(raw.get("sales", "") or "")[:64] or None,
+            sales_num=parse_sales(str(raw.get("sales", "") or "")),
             crawled_at=now_cn(),
         )
+
+    # 向后兼容别名（5A 早期调用方 / RPA 抽取沿用 normalize_row 名称）
+    def normalize_row(self, raw: dict) -> RawItem:
+        return self.normalize(raw)
 
 
 async def backoff_sleep(seconds: float) -> None:

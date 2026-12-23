@@ -11,7 +11,8 @@ import { useViewData } from '../composables/useViewData'
 
 // T25e：/api/health?days=7&platform? —— 成功率/封禁率/P95 三指标 + 7 日曲线
 // 三指标均为后端口径（§7.1），前端只格式化
-const PLATFORM_OPTIONS = ['', 'jd', 'tmall', 'pdd']
+// 平台枚举与后端 VALID_PLATFORMS 对齐（补 douyin / mock，Q-010）
+const PLATFORM_OPTIONS = ['', 'jd', 'tmall', 'pdd', 'douyin', 'mock']
 // 初始筛选支持 URL query（#/health?platform=jd）
 const route = useRoute()
 const platform = ref(String(route.query.platform || ''))

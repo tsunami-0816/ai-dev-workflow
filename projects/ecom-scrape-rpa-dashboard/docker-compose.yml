@@ -1,0 +1,152 @@
+# ecom-scrape-rpa-dashboard 一键编排（T28 / D-78 / 架构 §6.1–§6.2）
+# 用法（在项目根目录）：
+#   docker compose up -d            # 起 api(8094) + scheduler + web(5187)，复用外部共用 MySQL(3310)
+#   docker compose --profile mock up -d   # 额外起 mock_site(5190)，mock 模式采集要用
+#   docker compose --profile standalone up -d   # 换机自建 MySQL：127.0.0.1:3311
+#   docker compose down             # 停全栈（data/logs 挂宿主机，不丢证据）
+# 说明：
+#   - 宿主机 MySQL 是外部共用容器 ecom-mysql（3310），不在本文件默认起；容器内经 host.docker.internal 访问。
+#   - data/logs 直接挂 05_代码/backend/{data,logs}，与宿主机 py -3.11 直跑共用同一份证据目录。
+#   - 端口只绑 127.0.0.1（§5.3 网络边界）；端口被占时 docker compose 会明确报 "port is already allocated"。
+#   - 内存上限：api 1200m + scheduler 1800m + web 64m = 3.06g（§1.5 / R-12）。
+name: ecom-dashboard
+
+services:
+  api:
+    build:
+      context: ./05_代码/backend
+      dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: ecom-dashboard-backend:local
+    container_name: ecom-api
+    command: sh -c "python -m app.cli wait-db --timeout 60 && uvicorn app.api.main:app --host 0.0.0.0 --port 8094 --workers 4"
+    ports:
+      - "127.0.0.1:8094:8094"
+    env_file:
+      - ./05_代码/backend/.env
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: "3310"
+      DATA_DIR: /app/data
+      LOG_DIR: /app/logs
+      TZ: Asia/Shanghai
+      MOCK_SITE_URL: http://mock_site:5190
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./05_代码/backend/data:/app/data:rw
+      - ./05_代码/backend/logs:/app/logs:rw
+      - ./05_代码/backend/config:/app/config:ro
+    mem_limit: 1200m
+    restart: unless-stopped
+    networks:
+      - ecom_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8094/api/health?days=1', timeout=4); sys.exit(0 if r.status==200 else 1)"]
+      interval: 30s
+      timeout: 6s
+      start_period: 25s
+      retries: 3
+
+  scheduler:
+    build:
+      context: ./05_代码/backend
+      dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: ecom-dashboard-backend:local
+    container_name: ecom-scheduler
+    command: sh -c "python -m app.cli wait-db --timeout 60 && python -m app.jobs.scheduler"
+    # 覆盖镜像自带的 API 健康检查（scheduler 不监听 8094）：改为看主进程是否为 scheduler
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0 if 'scheduler' in open('/proc/1/cmdline').read() else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    env_file:
+      - ./05_代码/backend/.env
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: "3310"
+      DATA_DIR: /app/data
+      LOG_DIR: /app/logs
+      TZ: Asia/Shanghai
+      MOCK_SITE_URL: http://mock_site:5190
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./05_代码/backend/data:/app/data:rw
+      - ./05_代码/backend/logs:/app/logs:rw
+      - ./05_代码/backend/config:/app/config:ro
+    mem_limit: 1800m
+    restart: unless-stopped
+    networks:
+      - ecom_net
+
+  web:
+    build:
+      context: ./05_代码/frontend
+      dockerfile: Dockerfile
+    image: ecom-dashboard-web:local
+    container_name: ecom-web
+    ports:
+      - "127.0.0.1:5187:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 64m
+    restart: unless-stopped
+    networks:
+      - ecom_net
+
+  # 可选：本地 mock 站点（MOCK_MODE=1 采集用）。只有 --profile mock 才起
+  mock_site:
+    profiles: ["mock"]
+    build:
+      context: ./05_代码/backend
+      dockerfile: Dockerfile
+    image: ecom-dashboard-backend:local
+    container_name: ecom-mock-site
+    command: uvicorn mock_site.app:app --host 0.0.0.0 --port 5190
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; r=urllib.request.urlopen('http://127.0.0.1:5190/health', timeout=4); sys.exit(0 if r.status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    ports:
+      - "127.0.0.1:5190:5190"
+    environment:
+      TZ: Asia/Shanghai
+    mem_limit: 256m
+    restart: unless-stopped
+    networks:
+      - ecom_net
+
+  # 可选：换机自建 MySQL（--profile standalone，映射 3311 避免与共用容器 3310 冲突）
+  mysql:
+    profiles: ["standalone"]
+    image: mysql:8.0.36
+    container_name: ecom-standalone-mysql
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "127.0.0.1:3311:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ecom_scrape
+      MYSQL_CHARSET: utf8mb4
+      MYSQL_COLLATION: utf8mb4_unicode_ci
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./05_代码/backend/sql/init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 1024m
+    restart: unless-stopped
+    networks:
+      - ecom_net
+
+networks:
+  ecom_net:
+    driver: bridge

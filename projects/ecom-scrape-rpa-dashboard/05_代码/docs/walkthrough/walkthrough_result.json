@@ -1,0 +1,343 @@
+{
+  "base": "http://127.0.0.1:5187",
+  "started_at": "2026-12-24 01:25:10",
+  "cases": {
+    "01_trend": {
+      "hash": "#/trend",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 278.19999999552965,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 1,
+      "selectValues": [
+        "jd100000",
+        "jd",
+        "7"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "商品 jd100000 · jd（mock 采集数据） tm100000 · tmall（mock 采集数据） pd100000 · pdd（mock 采集数据） mo100000 · mock（本地 mock 站点，多日走势） 杰士邦零感超薄10只装 · jd 杜蕾斯air空气感3只装 · pdd SKU-EMPTY-DEMO（MOCK 演示空态） SKU-ERR-DEMO（MOCK 演示错误态） 平台 jd tmall pdd mock 时间 近 7 日 近 30 日 价格走势 · jd100000 刷新",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "01_trend.png",
+      "pageErrors": [],
+      "pass": true
+    },
+    "02_compare": {
+      "hash": "#/compare",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 294.3999999985099,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 1,
+      "selectValues": [
+        ""
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "日期 品类 全部 个护清洁（Mock 演示空态） 覆盖平台 5 SKU 覆盖合计 540 加权均价 ¥157.56 平台价格对比 刷新 平台 SKU 数 均价 最低价 最高价 销量合计 douyin 108 ¥165.37 ¥20.90 ¥290.90 594,855 jd 108 ¥151.59 ¥19.90 ¥295.90 594,855 mock 108 ¥154.71 ¥12.90 ¥298.90 594,855 pdd 108 ¥160.67 ¥15.90 ¥293.90 594,855 tmall 108 ¥155.47 ¥14.90 ¥291.90 594,855",
+      "tableRows": 5,
+      "bodyHeight": 935,
+      "screenshot": "02_compare.png",
+      "pageErrors": [],
+      "pass": true
+    },
+    "03_changes": {
+      "hash": "#/changes",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 262.20000000298023,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 0,
+      "selectValues": [
+        "10"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "涨幅榜 跌幅榜 条数 10 20 对比跨度 days=1（后端自动前推 1 天取前值，§4.5 Q2） 涨幅 TOP 刷新 ■ 涨 红 = 上涨（A 股口径） # SKU 商品 平台 前价 现价 涨跌幅 1 mo100336 通用尝鲜装 49号 【限时特价】全角ＴＥＳＴ mock ¥33.90 ¥44.90 +32.45% 2 mo100413 通用实惠装 60号 【限时特价】全角ＴＥＳＴ mock ¥49.90 ¥65.90 +32.06% 3 mo100497 通用组合装 72号 【限时特价】全角ＴＥＳＴ mock ¥65.90 ¥81.90 +24.28% 4 mo100399 通用基础",
+      "tableRows": 10,
+      "bodyHeight": 900,
+      "screenshot": "03_changes.png",
+      "pageErrors": [],
+      "pass": true
+    },
+    "04_health": {
+      "hash": "#/health",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 299.20000000298023,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 1,
+      "selectValues": [
+        ""
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "平台 全部（汇总） jd tmall pdd 近 7 日 · 成功率红线 95% · 封禁率红线 10%（§7.1） 采集成功率 50.0% 封禁率 0.0% P95 耗时 47 ms 请求数 48 健康度 7 日曲线 刷新",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "04_health.png",
+      "pageErrors": [],
+      "pass": true
+    },
+    "01b_trend_mock_7d": {
+      "hash": "#/trend?sku_id=mo100000&platform=mock&days=7",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 294.70000000298023,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 1,
+      "selectValues": [
+        "mo100000",
+        "mock",
+        "7"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "商品 jd100000 · jd（mock 采集数据） tm100000 · tmall（mock 采集数据） pd100000 · pdd（mock 采集数据） mo100000 · mock（本地 mock 站点，多日走势） 杰士邦零感超薄10只装 · jd 杜蕾斯air空气感3只装 · pdd SKU-EMPTY-DEMO（MOCK 演示空态） SKU-ERR-DEMO（MOCK 演示错误态） 平台 jd tmall pdd mock 时间 近 7 日 近 30 日 价格走势 · mo100000 刷新",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "01b_trend_mock_7d.png",
+      "ok": true,
+      "pageErrors": [],
+      "pass": true
+    },
+    "03b_changes_down": {
+      "hash": "#/changes",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 1322,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 0,
+      "selectValues": [
+        "10"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "涨幅榜 跌幅榜 条数 10 20 对比跨度 days=1（后端自动前推 1 天取前值，§4.5 Q2） 跌幅 TOP 刷新 ■ 跌 绿 = 下跌（A 股口径） # SKU 商品 平台 前价 现价 涨跌幅 1 mo100203 通用实惠装 30号 【限时特价】全角ＴＥＳＴ mock ¥20.90 ¥12.90 -38.28% 2 mo100546 通用尝鲜装 79号 【限时特价】全角ＴＥＳＴ mock ¥39.90 ¥25.90 -35.09% 3 mo100476 通用尝鲜装 69号 【限时特价】全角ＴＥＳＴ mock ¥45.90 ¥36.90 -19.61% 4 mo100301 通用尝鲜",
+      "tableRows": 10,
+      "bodyHeight": 900,
+      "screenshot": "03b_changes_down.png",
+      "pageErrors": [],
+      "ok": true,
+      "pass": true
+    },
+    "05_loading_compare": {
+      "hash": "#/compare?date=2026-12-24",
+      "title": "电商价格采集看板",
+      "readyState": null,
+      "readyAt": null,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": false,
+        "bannerMock_text": null
+      },
+      "stateLoading": "加载中…",
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 0,
+      "selectValues": [
+        ""
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 数据源：后端只读 API",
+      "mainText": "日期 品类 全部 个护清洁（Mock 演示空态） 平台价格对比 刷新 加载中…",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "05_loading_compare.png",
+      "ok": true,
+      "pageErrors": [],
+      "pass": true
+    },
+    "06_empty_compare": {
+      "hash": "#/compare?date=2026-12-01",
+      "title": "电商价格采集看板",
+      "readyState": "empty",
+      "readyAt": 244.70000000298023,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：当前后端 MOCK_MODE=1，数据来自本地 mock 站点（非真实电商采集），仅用于开发 / 演示 / 验收走查。"
+      },
+      "stateLoading": null,
+      "stateEmpty": "当日无数据，请先跑采集",
+      "stateError": null,
+      "canvases": 0,
+      "selectValues": [
+        ""
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "日期 品类 全部 个护清洁（Mock 演示空态） 平台价格对比 刷新 当日无数据，请先跑采集",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "06_empty_compare.png",
+      "ok": true,
+      "pageErrors": [],
+      "pass": true
+    },
+    "07_error_trend": {
+      "hash": "#/trend?sku_id=NO_SUCH_SKU&platform=jd",
+      "title": "电商价格采集看板",
+      "readyState": "error",
+      "readyAt": 191.5,
+      "banners": {
+        "banner503": false,
+        "banner503_text": null,
+        "bannerMock": false,
+        "bannerMock_text": null
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": "加载失败：暂无该商品数据：jd/NO_SUCH_SKU\n重试",
+      "canvases": 0,
+      "selectValues": [
+        "",
+        "jd",
+        "7"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 数据源：后端只读 API",
+      "mainText": "商品 jd100000 · jd（mock 采集数据） tm100000 · tmall（mock 采集数据） pd100000 · pdd（mock 采集数据） mo100000 · mock（本地 mock 站点，多日走势） 杰士邦零感超薄10只装 · jd 杜蕾斯air空气感3只装 · pdd SKU-EMPTY-DEMO（MOCK 演示空态） SKU-ERR-DEMO（MOCK 演示错误态） 平台 jd tmall pdd mock 时间 近 7 日 近 30 日 价格走势 · NO_SUCH_SKU 刷新 加载失败：暂无该商品数据：jd/NO_SUCH_SKU 重试",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "07_error_trend.png",
+      "ok": true,
+      "pageErrors": [],
+      "pass": true
+    },
+    "08_offline_trend_503": {
+      "hash": "#/trend",
+      "title": "电商价格采集看板",
+      "readyState": "ready",
+      "readyAt": 332.3999999985099,
+      "banners": {
+        "banner503": true,
+        "banner503_text": "数据接口暂不可用（后端 5A 未就绪或该路由未实现）。当前展示本地 stub 数据。\n重试",
+        "bannerMock": true,
+        "bannerMock_text": "mock 环境：后端 5A 契约未就绪（路由未实现或不可达），当前数据为架构 §5.4 样例 stub（# MOCK），不代表真实采集结果。"
+      },
+      "stateLoading": null,
+      "stateEmpty": null,
+      "stateError": null,
+      "canvases": 1,
+      "selectValues": [
+        "jd100000",
+        "jd",
+        "7"
+      ],
+      "navLinks": [
+        "价格走势",
+        "平台对比",
+        "TOP 变动",
+        "采集健康度"
+      ],
+      "footer": "ecom-scrape-rpa-dashboard · 内部工具 · 指标口径由后端计算（与 Excel 报表同源）· 当前为 mock 环境（数据来自本地 mock 站点，非真实电商采集）",
+      "mainText": "商品 jd100000 · jd（mock 采集数据） tm100000 · tmall（mock 采集数据） pd100000 · pdd（mock 采集数据） mo100000 · mock（本地 mock 站点，多日走势） 杰士邦零感超薄10只装 · jd 杜蕾斯air空气感3只装 · pdd SKU-EMPTY-DEMO（MOCK 演示空态） SKU-ERR-DEMO（MOCK 演示错误态） 平台 jd tmall pdd mock 时间 近 7 日 近 30 日 价格走势 · jd100000 异常点 1 个（涨幅>30%） 刷新",
+      "tableRows": 0,
+      "bodyHeight": 900,
+      "screenshot": "08_offline_trend_503.png",
+      "retryButton": 1,
+      "ok": true,
+      "pageErrors": [],
+      "pass": true
+    }
+  },
+  "ok": true,
+  "finished_at": "2026-12-24 01:25:20"
+}
