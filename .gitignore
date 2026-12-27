@@ -68,6 +68,7 @@ projects/nestjs-agent-workbench/
 projects/shopmate-ai/
 projects/cpp-game-server-kit/
 projects/dev-metrics-dashboard/
+projects/netops-security-lab/
 
 # ===== 在跑项目与设计台目录（本地工作区，不入工作流仓库）=====
 projects/react-taro-microfrontend/
@@ -91,3 +92,5 @@ docs/_jd_crop/
 projects/cocos-playable-ad-lab/library/
 projects/cocos-playable-ad-lab/temp/
 projects/cocos-playable-ad-lab/local/
+projects/db-access-middleware-sharding/
+projects/hal-tml-ate-bench/
